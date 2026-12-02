@@ -1090,7 +1090,16 @@ function beaconTarget() {
   if (state.shelf === 'all') {
     return { dir: state.libDir || state.upDir || state.path, label: t('lib.all'), kind: 'all' };
   }
-  return null;   // a specific shelf: no filesystem path, can't receive files
+  if (state.shelf) {
+    // A shelf is a virtual grouping with no filesystem path, so the file is
+    // written to the destination folder and the beacon names the shelf it was
+    // added from.
+    const shelf = (state.shelves || []).find((x) => x.uid === state.shelf);
+    if (shelf) {
+      return { dir: state.libDir || state.upDir || state.path, label: shelf.name, kind: 'shelf' };
+    }
+  }
+  return null;
 }
 
 function updateBeacon() {
@@ -1102,6 +1111,14 @@ function updateBeacon() {
   el.dataset.kind = target.kind;
   const dest = $('#sideDest');
   if (dest) { dest.textContent = target.label; dest.title = target.dir; }
+  // When the target is a virtual grouping (a shelf / All books), show the real
+  // folder too so there is no doubt where the bytes land.
+  const folderEl = $('#beaconFolder');
+  if (folderEl) {
+    const folderName = (target.dir || '').split('/').filter(Boolean).pop() || target.dir;
+    folderEl.textContent = folderName && folderName !== target.label ? folderName : '';
+    folderEl.title = target.dir || '';
+  }
 }
 
 /* Item drags carry the source path; external file drags do not. */

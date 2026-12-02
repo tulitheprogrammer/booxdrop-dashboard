@@ -206,11 +206,19 @@ Two features deal with this:
 view is an **editable field** with a **Pick…** button that opens a real folder
 browser, so you can send files anywhere without them being stranded.
 
-**2. The drop beacon is the only uploader in the Library.** It appears only in
-the Library, and only when a concrete destination exists — it names the folder
-("Add to → Download") rather than showing a system path, and stays hidden for a
-specific shelf, which is a virtual grouping with no filesystem path. "No shelf"
-and "All books" are valid targets.
+**2. The drop beacon is the only uploader in the Library.** It shows for every
+Library view and names its target rather than showing a system path:
+
+| Library view | Beacon reads | Writes to |
+| --- | --- | --- |
+| A specific shelf | shelf name | `Books/` (shown beneath) |
+| All books | "All books" | `Books/` (shown beneath) |
+| No shelf | "No shelf" | `Books/` (shown beneath) |
+| A focused folder | folder name | that folder |
+
+A shelf is a virtual grouping with no filesystem path, so the file is written to
+the destination folder while the beacon names the shelf it was added from — the
+real folder is displayed underneath so there is no ambiguity.
 
 Drag a book card onto the beacon to **move** the file there. The device has no
 move endpoint (`/api/storage/rename` only renames within one directory), so a

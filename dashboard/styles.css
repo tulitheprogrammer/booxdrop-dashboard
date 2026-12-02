@@ -532,3 +532,9 @@ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:680}
 [dir="rtl"] .beacon-core{text-align:center}
 
 @media(max-width:900px){.beacon{display:none}}
+
+/* real folder under a virtual target name (shelf / All books) */
+.beacon-folder{font-size:10px;color:var(--faint);font-weight:600;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.beacon-folder:empty{display:none}
