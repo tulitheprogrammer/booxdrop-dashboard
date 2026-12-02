@@ -594,6 +594,8 @@ function folderEntryToBook(e) {
 async function loadFolderBooks(dir) {
   // "Focused directory" is where new books should land, so follow it.
   state.libDir = dir;
+  state.shelf = 'folder';   // so the beacon + destination resolve to this folder
+  state.folderPath = dir;
   const li = $('#libDest');
   if (li) li.value = dir;
   renderDest();
@@ -851,6 +853,21 @@ function renderBooks() {
       if (p) window.BooxReader.open(p, name);
       else toast(t('toast.noPath'), 'err');
     };
+    // drag a card onto the beacon to relocate the file
+    const srcPath = b.metadata?._id;
+    if (srcPath) {
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('application/x-boox-item', JSON.stringify([srcPath]));
+        e.dataTransfer.effectAllowed = 'move';
+        window.__booxDragCount = '1';
+        el.classList.add('dragging');
+      });
+      el.addEventListener('dragend', () => {
+        el.classList.remove('dragging');
+        window.__booxDragCount = '';
+      });
+    }
     grid.appendChild(el);
   });
 }
@@ -964,8 +981,138 @@ async function loadPickerDir(dir) {
   }
 }
 
+/* ---------------- relocate ----------------
+   The device has no move endpoint: /api/storage/rename only renames within the
+   same directory (it joins `name` onto the existing parent). So moving a file is
+   download -> upload -> delete, verified by byte length before the original is
+   removed. Any failure leaves the source untouched. */
+/* DELETE with a plain path arg (api() JSON-encodes, which silently no-ops). */
+async function deleteRaw(path) {
+  const u = `${state.base}/api/storage/delete?args=${encodeURIComponent(path)}`;
+  const r = await fetch(u, { method: 'DELETE' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+/* Relocate a batch into destDir, reporting progress per file. */
+async function relocateFiles(paths, destDir, onProgress) {
+  const results = [];
+  const dest = (destDir || '').replace(/\/+$/, '');
+  for (const path of paths) {
+    try {
+      const name = path.split('/').pop();
+      const parent = path.slice(0, path.lastIndexOf('/'));
+
+      // Dropping onto the folder you are already in must be a no-op. Without
+      // this the copy lands on itself and the delete then destroys the file.
+      if (parent === dest) {
+        results.push({ path, ok: false, error: 'already here', skipped: true });
+        continue;
+      }
+
+      const resp = await fetch(`${state.base}/api/storage/file?args=${enc(path)}`);
+      if (!resp.ok) throw new Error(`read failed (${resp.status})`);
+      const buf = await resp.arrayBuffer();
+      if (!buf.byteLength) throw new Error('file is empty');
+
+      const file = new File([buf], name, {
+        type: resp.headers.get('Content-Type') || 'application/octet-stream',
+      });
+      await uploadFile(file, destDir, (p) => onProgress && onProgress(name, p));
+
+      const check = await fetch(`${state.base}/api/storage/file?args=${enc(destDir + '/' + name)}`);
+      if (!check.ok) throw new Error('copy not found after upload');
+      const copied = await check.arrayBuffer();
+      if (copied.byteLength !== buf.byteLength) throw new Error('size mismatch after copy');
+
+      await deleteRaw(path);
+      results.push({ path, ok: true });
+    } catch (e) {
+      results.push({ path, ok: false, error: e && e.message ? e.message : String(e) });
+    }
+  }
+  return results;
+}
+
+/* Relocate with beacon feedback: per-file progress in the toast area. */
+async function doRelocate(paths, destDir) {
+  if (!paths || !paths.length) return;
+  const target = beaconTarget();
+  const el = $('#sideDrop');
+  el.classList.add('working');
+  const label = target ? target.label : destDir;
+  toast(t('toast.moving', { n: paths.length, dest: label }), 'info');
+
+  const results = await relocateFiles(paths, destDir, (name, pct) => {
+    const hint = $('#beaconHint');
+    if (hint) hint.textContent = `${name} · ${pct}%`;
+  });
+
+  el.classList.remove('working');
+  const ok = results.filter(r => r.ok).length;
+  const skipped = results.filter(r => r.skipped);
+  const failed = results.filter(r => !r.ok && !r.skipped);
+  if (ok) {
+    invalidateLibrary();
+    toast(t('toast.moved', { n: ok, dest: label }), 'ok');
+    pulseBeacon();
+  }
+  if (skipped.length && !ok && !failed.length) {
+    toast(t('toast.alreadyHere', { n: skipped.length }), 'info');
+  }
+  if (failed.length) {
+    toast(t('toast.moveFail', { n: failed.length, err: failed[0].error || '' }), 'err');
+  }
+  refreshFocused();
+  renderDest();
+}
+
+/* Little success flash on the beacon. */
+function pulseBeacon() {
+  const el = $('#sideDrop');
+  if (!el) return;
+  el.classList.add('done');
+  setTimeout(() => el.classList.remove('done'), 900);
+}
+
 /* The folder an upload should land in, depending on context.
    Library + a focused folder → that folder; otherwise the explicit destination. */
+/* ---------------- drop beacon ----------------
+   Shows only when we are in the Library AND a concrete target is known.
+   "No shelf" counts as a target (it maps to the device's indexed folders), but a
+   shelf is a virtual grouping with no path, so it is NOT a valid drop target. */
+function beaconTarget() {
+  if (state.view !== 'library') return null;
+  if (state.shelf === 'folder' && state.folderPath) {
+    return { dir: state.folderPath, label: state.folderPath.split('/').pop(), kind: 'folder' };
+  }
+  if (state.shelf === 'noshelf') {
+    return { dir: state.upDir || state.path, label: t('lib.noShelf'), kind: 'noshelf' };
+  }
+  if (state.shelf === 'all') {
+    return { dir: state.libDir || state.upDir || state.path, label: t('lib.all'), kind: 'all' };
+  }
+  return null;   // a specific shelf: no filesystem path, can't receive files
+}
+
+function updateBeacon() {
+  const el = $('#sideDrop');
+  if (!el) return;
+  const target = beaconTarget();
+  if (!target) { el.hidden = true; return; }
+  el.hidden = false;
+  el.dataset.kind = target.kind;
+  const dest = $('#sideDest');
+  if (dest) { dest.textContent = target.label; dest.title = target.dir; }
+}
+
+/* Item drags carry the source path; external file drags do not. */
+function isItemDrag(dt) {
+  if (!dt) return false;
+  const types = Array.from(dt.types || []);
+  return types.includes('application/x-boox-item');
+}
+
 function activeDest() {
   if (state.view === 'library' && state.shelf === 'folder' && state.folderPath) {
     return state.folderPath;
@@ -976,9 +1123,9 @@ function activeDest() {
 
 /* Reflect the resolved destination in both drop zones + the sidebar. */
 function renderDest() {
+  updateBeacon();
   const dest = activeDest();
-  const sd = $('#sideDest');
-  if (sd) { sd.textContent = dest; sd.title = dest; }
+  // #sideDest is owned by updateBeacon() (it shows a name, not a path).
   const el = $('#upDest');
   if (el && state.view === 'transfer') el.value = dest;
   const ld = $('#libDest');
@@ -1173,15 +1320,38 @@ function boot() {
   };
   if (sideDrop) {
     ['dragenter', 'dragover'].forEach((ev) => sideDrop.addEventListener(ev, (e) => {
-      e.preventDefault(); e.stopPropagation(); sideDrop.classList.add('hot');
+      e.preventDefault(); e.stopPropagation();
+      const item = isItemDrag(e.dataTransfer);
+      sideDrop.classList.add('hot');
+      sideDrop.dataset.mode = item ? 'move' : 'add';
+      $('#beaconHint').textContent = item
+        ? t('beacon.dropToMove', { n: window.__booxDragCount || '' })
+        : t('beacon.dropNew');
     }));
     ['dragleave', 'dragend'].forEach((ev) => sideDrop.addEventListener(ev, (e) => {
-      e.preventDefault(); e.stopPropagation(); sideDrop.classList.remove('hot');
+      e.preventDefault(); e.stopPropagation();
+      // ignore leaves into child elements
+      if (ev === 'dragleave' && sideDrop.contains(e.relatedTarget)) return;
+      sideDrop.classList.remove('hot');
+      sideDrop.dataset.mode = '';
+      $('#beaconHint').textContent = t('beacon.dropNew');
     }));
     sideDrop.addEventListener('drop', async (e) => {
       e.preventDefault(); e.stopPropagation();
       sideDrop.classList.remove('hot');
-      await uploadToFocused(e.dataTransfer.files);
+      sideDrop.dataset.mode = '';
+      $('#beaconHint').textContent = t('beacon.dropNew');
+
+      const dest = activeDest();
+      if (isItemDrag(e.dataTransfer)) {
+        const raw = e.dataTransfer.getData('application/x-boox-item');
+        let paths = [];
+        try { paths = JSON.parse(raw) || []; } catch {}
+        if (!paths.length) return;
+        await doRelocate(paths, dest);
+      } else {
+        await uploadToFocused(e.dataTransfer.files);
+      }
     });
   }
 

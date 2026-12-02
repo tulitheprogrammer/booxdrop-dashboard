@@ -138,5 +138,13 @@ i18n.register({
       'rdr.errOpfMissing': 'OPF listed but missing from the archive ({path}).',
       'rdr.errManifest': 'Could not read the EPUB manifest — the package document is malformed.',
       'rdr.errNoChapters': 'No readable chapters found ({n} manifest items; types: {kinds}).',
+      'beacon.addTo': 'Add to',
+      'beacon.choose': 'Choose files…',
+      'beacon.dropNew': 'Drop files here to add',
+      'beacon.dropToMove': 'Drop to move here',
+      'toast.moving': 'Moving {n} file(s) to {dest}…',
+      'toast.moved': 'Moved {n} file(s) to {dest}',
+      'toast.moveFail': '{n} move(s) failed: {err}',
+      'toast.alreadyHere': '{n} file(s) are already in this folder',
   },
 });

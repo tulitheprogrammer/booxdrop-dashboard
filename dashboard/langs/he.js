@@ -127,5 +127,13 @@ i18n.register({
       'rdr.errManifest': 'לא ניתן לקרוא את מניפסט ה־EPUB — מסמך החבילה פגום.',
       'rdr.errNoChapters': 'לא נמצאו פרקים קריאים ({n} פריטים במניפסט; סוגים: {kinds}).',
     
+      'beacon.addTo': 'הוסף אל',
+      'beacon.choose': 'בחר קבצים…',
+      'beacon.dropNew': 'גרור קבצים לכאן כדי להוסיף',
+      'beacon.dropToMove': 'גרור לכאן כדי להעביר',
+      'toast.moving': 'מעביר {n} קבצים אל {dest}…',
+      'toast.moved': 'הועברו {n} קבצים אל {dest}',
+      'toast.moveFail': '{n} העברות נכשלו: {err}',
+      'toast.alreadyHere': '{n} קבצים כבר נמצאים בתיקייה הזו',
   },
 });

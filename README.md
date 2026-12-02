@@ -206,9 +206,16 @@ Two features deal with this:
 view is an **editable field** with a **Pick…** button that opens a real folder
 browser, so you can send files anywhere without them being stranded.
 
-**2. Drag and drop anywhere.** Drop files on the **sidebar drop zone** to send
-them into the folder you're focused on — it shows the resolved destination and
-follows the active view, so uploading never lands somewhere unexpected.
+**2. The drop beacon.** A pulsing beacon in the sidebar is both an upload and a
+**relocate** target. It appears only in the Library, and only when a concrete
+destination exists — it names the folder ("Add to → Download") rather than
+showing a system path, and stays hidden for a specific shelf, which is a virtual
+grouping with no filesystem path. "No shelf" and "All books" are valid targets.
+
+Drag a book card onto the beacon to **move** the file there. The device has no
+move endpoint (`/api/storage/rename` only renames within one directory), so a
+move is download → upload → verify byte length → delete. Dropping a file onto
+the folder it already lives in is a no-op that cannot destroy data.
 
 **3. Library has its own upload controls.** The Library header accepts files and
 sends them into whatever folder is focused — so a book you add while browsing a

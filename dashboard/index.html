@@ -39,17 +39,21 @@
       </button>
     </nav>
 
-    <!-- sidebar drop target: upload into the focused folder/shelf -->
-    <div class="side-drop" id="sideDrop">
+    <!-- drop beacon: upload into, or relocate files to, the focused folder -->
+    <div class="beacon" id="sideDrop" hidden>
       <input type="file" id="sideFileInput" multiple hidden>
-      <button class="side-drop-btn" id="sideDropPick">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
-        <span data-i18n="side.addFiles">Add files</span>
-      </button>
-      <div class="side-drop-hint">
-        <span data-i18n="side.dropHere">Drop files to add</span>
-        <b class="side-dest" id="sideDest" dir="ltr">/storage/emulated/0/Books</b>
+      <div class="beacon-ring" aria-hidden="true"></div>
+      <div class="beacon-core">
+        <svg class="beacon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/>
+        </svg>
+        <span class="beacon-label" id="beaconLabel" data-i18n="beacon.addTo">Add to</span>
+        <b class="beacon-dest" id="sideDest"></b>
+        <span class="beacon-hint" id="beaconHint" data-i18n="beacon.dropNew">Drop files here to add</span>
       </div>
+      <button class="beacon-pick" id="sideDropPick">
+        <span data-i18n="beacon.choose">Choose files…</span>
+      </button>
     </div>
 
     <div class="side-foot">
@@ -222,6 +226,7 @@
   <script src="i18n.js"></script>
 <script src="langs/en.js"></script>
 <script src="langs/he.js"></script>
+<script src="langs/ru.js"></script>
 <script src="app.js"></script>
 <script src="reader.js"></script>
 </body>
