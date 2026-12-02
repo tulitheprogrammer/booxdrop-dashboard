@@ -60,8 +60,6 @@ i18n.register({
       /* library */
       'lib.all': 'All books',
       'lib.noShelf': 'No shelf',
-      'lib.addBooks': 'Add books',
-      'lib.addFiles': 'Choose files',
       'lib.browseFolder': 'Browse folder…',
       'lib.empty': 'No books on this shelf',
       'lib.loadFail': 'Could not load library',

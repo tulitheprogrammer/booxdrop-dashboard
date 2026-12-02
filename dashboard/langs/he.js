@@ -53,8 +53,6 @@ i18n.register({
 
       'lib.all': 'כל הספרים',
       'lib.noShelf': 'ללא מדף',
-      'lib.addBooks': 'הוספת ספרים',
-      'lib.addFiles': 'בחר קבצים',
       'lib.browseFolder': 'עיין בתיקייה…',
       'lib.empty': 'אין ספרים במדף הזה',
       'lib.loadFail': 'טעינת הספרייה נכשלה',

@@ -39,7 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let srv = try LocalServer(root: root, preferredPort: 8899)
             server = srv
             let url = URL(string: "http://127.0.0.1:\(srv.port)/")!
-            webView.load(URLRequest(url: url))
+            var req = URLRequest(url: url)
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            webView.load(req)
         } catch {
             showError("Could not start the local server: \(error.localizedDescription)")
         }
@@ -154,7 +156,9 @@ final class LocalServer {
         default:     mime = "application/octet-stream"
         }
         let status = data.isEmpty ? "404 Not Found" : "200 OK"
-        var out = Data("HTTP/1.1 \(status)\r\nContent-Type: \(mime)\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n".utf8)
+        // no-store: the bundle changes on every rebuild, and WKWebView will
+        // otherwise heuristically cache app.js and run stale code.
+        var out = Data("HTTP/1.1 \(status)\r\nContent-Type: \(mime)\r\nContent-Length: \(data.count)\r\nCache-Control: no-store, no-cache, must-revalidate\r\nPragma: no-cache\r\nConnection: close\r\n\r\n".utf8)
         out.append(data)
         conn.send(content: out, completion: .contentProcessed { _ in conn.cancel() })
     }

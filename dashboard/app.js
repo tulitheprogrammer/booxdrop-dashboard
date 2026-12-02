@@ -596,8 +596,6 @@ async function loadFolderBooks(dir) {
   state.libDir = dir;
   state.shelf = 'folder';   // so the beacon + destination resolve to this folder
   state.folderPath = dir;
-  const li = $('#libDest');
-  if (li) li.value = dir;
   renderDest();
   const grid = $('#books');
   grid.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
@@ -1128,8 +1126,6 @@ function renderDest() {
   // #sideDest is owned by updateBeacon() (it shows a name, not a path).
   const el = $('#upDest');
   if (el && state.view === 'transfer') el.value = dest;
-  const ld = $('#libDest');
-  if (ld && state.view === 'library' && state.shelf === 'folder') ld.value = dest;
 }
 
 /* Refresh whatever list is focused so a new upload shows up immediately. */
@@ -1236,44 +1232,6 @@ function boot() {
   };  $('#btnBrowse').onclick = () => $('#upFilename').click();
 
   // destination: editable + picker
-  // ---- Library view: add books straight into the focused folder ----
-  const libInput = $('#libDest');
-  const libPick = $('#libDestPick');
-  const libAdd = $('#libAddFiles');
-  const libFile = $('#libFileInput');
-  if (libInput) {
-    libInput.value = state.libDir || '/storage/emulated/0/Books';
-    libInput.onchange = () => {
-      const v = libInput.value.trim();
-      state.libDir = v || '/storage/emulated/0/Books';
-      libInput.value = state.libDir;
-    };
-  }
-  if (libPick) libPick.onclick = () => {
-    openPicker(state.libDir || '/storage/emulated/0/Books', (dir) => {
-      state.libDir = dir;
-      if (libInput) libInput.value = dir;
-      toast(t('toast.uploadsTo', { dir }), 'info');
-    });
-  };
-  if (libAdd) libAdd.onclick = () => libFile && libFile.click();
-  if (libFile) libFile.onchange = async (e) => {
-    const files = e.target.files;
-    if (files && files.length) {
-      const dest = state.libDir || '/storage/emulated/0/Books';
-      await doUpload(files, {
-        dest,
-        upsEl: null,
-        onDone: () => {
-          // Refresh whatever shelf/folder is focused so the new book appears.
-          if (state.shelf === 'folder' && state.folderPath) loadFolderBooks(state.folderPath);
-          else loadShelf();
-        },
-      });
-    }
-    e.target.value = '';
-  };
-
   const destInput = $('#upDest');
   if (destInput) {
     destInput.value = state.path;

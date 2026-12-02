@@ -206,29 +206,23 @@ Two features deal with this:
 view is an **editable field** with a **Pick…** button that opens a real folder
 browser, so you can send files anywhere without them being stranded.
 
-**2. The drop beacon.** A pulsing beacon in the sidebar is both an upload and a
-**relocate** target. It appears only in the Library, and only when a concrete
-destination exists — it names the folder ("Add to → Download") rather than
-showing a system path, and stays hidden for a specific shelf, which is a virtual
-grouping with no filesystem path. "No shelf" and "All books" are valid targets.
+**2. The drop beacon is the only uploader in the Library.** It appears only in
+the Library, and only when a concrete destination exists — it names the folder
+("Add to → Download") rather than showing a system path, and stays hidden for a
+specific shelf, which is a virtual grouping with no filesystem path. "No shelf"
+and "All books" are valid targets.
 
 Drag a book card onto the beacon to **move** the file there. The device has no
 move endpoint (`/api/storage/rename` only renames within one directory), so a
 move is download → upload → verify byte length → delete. Dropping a file onto
 the folder it already lives in is a no-op that cannot destroy data.
 
-**3. Library has its own upload controls.** The Library header accepts files and
-sends them into whatever folder is focused — so a book you add while browsing a
-folder lands there and appears immediately, no trip to the Files view. The
-destination follows the focused folder automatically and can be edited or
-re-picked.
-
-**4. Library → "No shelf"** collects books that belong to no shelf at all. The
+**3. Library → "No shelf"** collects books that belong to no shelf at all. The
 device's aggregate query (`libraryUniqueId: null`) returns exactly that set — it
 is the un-shelved remainder, not "all books" paginated, which is why it caps at
 ~19 regardless of `limit`.
 
-**5. Library → "Browse folder…"** scans any folder (recursively, 3 levels) for
+**4. Library → "Browse folder…"** scans any folder (recursively, 3 levels) for
 book files and shows them in the same grid, with format badges and working
 reader support. This is how you reach books the library index doesn't know
 about.

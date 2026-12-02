@@ -49,8 +49,6 @@ i18n.register({
       'files.confirmDelete': 'Удалить "{name}" с устройства?',
       'lib.all': 'Все книги',
       'lib.noShelf': 'Без полки',
-      'lib.addBooks': 'Добавить книги',
-      'lib.addFiles': 'Выбрать файлы',
       'lib.browseFolder': 'Открыть папку…',
       'lib.empty': 'На этой полке нет книг',
       'lib.loadFail': 'Не удалось загрузить библиотеку',
