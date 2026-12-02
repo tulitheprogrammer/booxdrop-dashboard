@@ -60,7 +60,7 @@ function toast(msg, kind = 'info') {
 function setConn(up, label) {
   const dot = $('#dot'), txt = $('#connTxt');
   dot.className = 'dot ' + (up ? 'up' : 'down');
-  txt.textContent = label ?? (up ? 'Connected' : 'Offline');
+  txt.textContent = label ?? (up ? t('conn.connected') : t('conn.offline'));
   state.online = up;
 }
 
@@ -266,8 +266,7 @@ function showView(v) {
   state.view = v;
   $$('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
   $$('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
-  const titles = { overview: 'Overview', files: 'Files', library: 'Library', media: 'Media', transfer: 'Transfer' };
-  $('#pageTitle').textContent = titles[v] || v;
+  $('#pageTitle').textContent = t('nav.' + v);
   if (v === 'overview') loadOverview();
   if (v === 'files') loadFiles();
   if (v === 'library') loadLibrary();
@@ -289,32 +288,35 @@ async function loadOverview() {
       $('#brandModel').textContent = dev.model || 'TabX';
       const total = parseSize(dev.storageTotal), used = parseSize(dev.storageUsed);
       const pct = total ? Math.round(used / total * 100) : 0;
-      $('#ovUsed').innerHTML = `${dev.storageUsed || '—'}<small>/ ${dev.storageTotal || '—'}</small>`;
+      // One LTR isolate around the whole pair, otherwise RTL flow puts the
+      // "<small>/ 128GB</small>" segment *before* the used value.
+      $('#ovUsed').innerHTML =
+        `<span class="figure" dir="ltr">${dev.storageUsed || '—'}<small>/ ${dev.storageTotal || '—'}</small></span>`;
       $('#ovBar').style.width = pct + '%';
-      $('#ovFree').textContent = total ? `${pct}% used · ${fmtSize(total - used)} free` : '—';
-      setConn(true, dev.nickname || 'Connected');
+      $('#ovFree').textContent = total ? t('ov.usedFree', { pct, free: fmtSize(total - used) }) : '—';
+      setConn(true, dev.nickname || t('conn.connected'));
     }
     if (media?.length) {
       const totalMedia = media.reduce((a, m) => a + (m.count || 0), 0);
       $('#ovMedia').textContent = totalMedia.toLocaleString();
-      $('#ovMediaMeta').textContent = media.filter(m => m.count).map(m => `${m.name} ${m.count}`).join(' · ');
+      $('#ovMediaMeta').textContent = media.filter(m => m.count).map(m => `${mediaLabel(m.name)} ${m.count}`).join(' · ');
     }
     if (tree) {
       const books = tree.children.reduce((a, c) => a + (c.bookCount || 0), 0);
       $('#ovBooks').textContent = books.toLocaleString();
-      $('#ovShelves').textContent = `${tree.children.length} shelves`;
+      $('#ovShelves').textContent = t('ov.shelves', { n: tree.children.length });
       $('#libBadge').textContent = books;
     }
     if (root) {
       const d = root.data || root;
       $('#ovFiles').textContent = (d.count ?? d.list?.length ?? 0).toLocaleString();
-      $('#ovFilesMeta').textContent = `${d.folderCount ?? 0} folders · ${d.fileCount ?? 0} files`;
+      $('#ovFilesMeta').textContent = t('ov.foldersFiles', { folders: d.folderCount ?? 0, files: d.fileCount ?? 0 });
       recent.innerHTML = '';
       (d.list || []).slice(0, 8).forEach((e) => recent.appendChild(fileRow(e, false)));
-      if (!d.list?.length) recent.innerHTML = emptyBox('No files at root');
+      if (!d.list?.length) recent.innerHTML = emptyBox(t('ov.noFiles'));
     }
   } catch (e) {
-    recent.innerHTML = emptyBox('Could not load — check the address and connect');
+    recent.innerHTML = emptyBox(t('ov.loadFail'));
     setConn(false);
   }
 }
@@ -337,8 +339,8 @@ function fileRow(e, withActions = true) {
   row.innerHTML = `
     <span class="ico">${e.dir ? ICON.folder : ICON.file}</span>
     <span class="nm"></span>
-    <span class="sz">${e.dir ? '—' : fmtSize(e.size)}</span>
-    <span class="dt">${fmtDate(e.updatedAt)}</span>
+    <span class="sz" dir="ltr">${e.dir ? '—' : fmtSize(e.size)}</span>
+    <span class="dt" dir="ltr">${fmtDate(e.updatedAt)}</span>
     <span class="act"></span>`;
   row.querySelector('.nm').textContent = e.name;
   row.querySelector('.nm').onclick = () => {
@@ -350,27 +352,27 @@ function fileRow(e, withActions = true) {
   if (withActions) {
     if (!e.dir) {
       const dl = document.createElement('button');
-      dl.innerHTML = ICON.download; dl.title = 'Download';
+      dl.innerHTML = ICON.download; dl.title = t('files.download');
       dl.onclick = (ev) => {
         ev.stopPropagation();
         const a = document.createElement('a');
         a.href = fileURL(e.path); a.download = e.name; a.click();
-        toast(`Downloading ${e.name}`, 'info');
+        toast(t('toast.downloading', { name: e.name }), 'info');
       };
       act.appendChild(dl);
     }
     const del = document.createElement('button');
-    del.innerHTML = ICON.trash; del.title = 'Delete';
+    del.innerHTML = ICON.trash; del.title = t('files.delete');
     del.onclick = async (ev) => {
       ev.stopPropagation();
-      if (!confirm(`Delete "${e.name}" from the device?`)) return;
+      if (!confirm(t('files.confirmDelete', { name: e.name }))) return;
       try {
         const r = await deletePath(e.path);
         if (r.successful === false) throw new Error(r.message || 'failed');
         invalidateLibrary();
-        toast(`Deleted ${e.name}`, 'ok');
+        toast(t('toast.deleted', { name: e.name }), 'ok');
         loadFiles();
-      } catch { toast(`Could not delete ${e.name}`, 'err'); }
+      } catch { toast(t('toast.deleteFail', { name: e.name }), 'err'); }
     };
     act.appendChild(del);
   }
@@ -391,10 +393,10 @@ async function loadFiles() {
       .filter((e) => !q || e.name.toLowerCase().includes(q))
       .sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name));
     items.forEach((e) => box.appendChild(fileRow(e)));
-    if (!items.length) box.innerHTML = emptyBox(q ? 'No matches' : 'This folder is empty');
+    if (!items.length) box.innerHTML = emptyBox(q ? t('files.noMatches') : t('files.empty'));
   } catch (e) {
-    box.innerHTML = emptyBox('Could not read this folder');
-    toast('Failed to list folder', 'err');
+    box.innerHTML = emptyBox(t('files.readFail'));
+    toast(t('files.listFail'), 'err');
   }
 }
 
@@ -404,7 +406,7 @@ function renderCrumbs() {
   const parts = state.path.split('/').filter(Boolean);
   let acc = '';
   const rootBtn = document.createElement('button');
-  rootBtn.textContent = 'Internal storage';
+  rootBtn.textContent = t('files.internal');
   rootBtn.onclick = () => { state.path = '/storage/emulated/0'; showView('files'); };
   box.appendChild(rootBtn);
   parts.slice(3).forEach((p, i, arr) => {
@@ -599,7 +601,7 @@ async function loadFolderBooks(dir) {
     state.libTotal = state.books.length;
     renderBooks();
     if (!state.books.length) {
-      grid.innerHTML = emptyBox(`No books found in ${dir}`);
+      grid.innerHTML = emptyBox(t('lib.folderEmpty', { dir }));
       return;
     }
     // Fill in real EPUB covers in the background (max 24 so big folders stay fast).
@@ -646,7 +648,7 @@ async function loadFolderBooks(dir) {
       }
     }
   } catch {
-    grid.innerHTML = emptyBox('Could not scan folder');
+    grid.innerHTML = emptyBox(t('lib.scanFail'));
   }
 }
 
@@ -695,7 +697,7 @@ async function loadLibrary() {
     });
     await loadShelf();
   } catch (e) {
-    grid.innerHTML = emptyBox('Could not load library');
+    grid.innerHTML = emptyBox(t('lib.loadFail'));
   }
 }
 
@@ -786,7 +788,7 @@ async function loadShelf() {
     }
     renderBooks();
   } catch {
-    grid.innerHTML = emptyBox('Could not load books');
+    grid.innerHTML = emptyBox(t('lib.booksFail'));
   }
 }
 
@@ -804,7 +806,7 @@ function coverFor(b) {
 function renderBooks() {
   const grid = $('#books');
   grid.innerHTML = '';
-  if (!state.books.length) { grid.innerHTML = emptyBox('No books on this shelf'); return; }
+  if (!state.books.length) { grid.innerHTML = emptyBox(t('lib.empty')); return; }
   state.books.forEach((b) => {
     const name = b.name || b.metadata?._id?.split('/').pop() || 'Untitled';
     const clean = name.replace(/\.(pdf|epub|mobi|azw3?|fb2|djvu|cbz|cbr)$/i, '');
@@ -823,15 +825,22 @@ function renderBooks() {
       <div class="cap"><b></b><span></span></div>`;
     if (!cover) el.querySelector('.t').textContent = clean;
     el.querySelector('.cap b').textContent = clean;
-    el.querySelector('.cap span').textContent = author || b.progressPercent || 'Not started';
+    el.querySelector('.cap span').textContent = author || b.progressPercent || t('lib.notStarted');
     el.onclick = () => {
       const p = b.metadata?._id;
       if (p) window.BooxReader.open(p, name);
-      else toast('No file path available', 'err');
+      else toast(t('toast.noPath'), 'err');
     };
     grid.appendChild(el);
   });
 }
+
+/* Media categories come from the device in English; translate for display. */
+const mediaLabel = (n) => {
+  const k = 'media.' + n;
+  const v = t(k);
+  return v === k ? n : v;
+};
 
 const escapeHTML = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -845,14 +854,14 @@ async function loadMedia() {
     cats.forEach((c) => {
       const b = document.createElement('button');
       b.className = 'chip' + (c.type === state.mediaType ? ' on' : '');
-      b.innerHTML = `${escapeHTML(c.name)} <em>${c.count}</em>`;
+      b.innerHTML = `${escapeHTML(mediaLabel(c.name))} <em>${c.count}</em>`;
       b.onclick = () => { state.mediaType = c.type; loadMedia(); };
       chips.appendChild(b);
     });
     const r = await getMediaList(state.mediaType);
     const items = (r.data || r).list || [];
     box.innerHTML = '';
-    if (!items.length) { box.innerHTML = emptyBox('Nothing here yet'); return; }
+    if (!items.length) { box.innerHTML = emptyBox(t('media.empty')); return; }
     const grid = document.createElement('div');
     grid.className = 'tiles';
     items.forEach((e) => {
@@ -864,7 +873,7 @@ async function loadMedia() {
           ? `<img loading="lazy" src="${thumbURL(e.thumbnail || e.path)}" alt="">`
           : ICON.file}
           <span class="fmt">${escapeHTML(fileExt(e.name))}</span></div>
-        <div class="cap"><b></b><span>${fmtSize(e.size)}</span></div>`;
+        <div class="cap"><b></b><span dir="ltr" style="unicode-bidi:isolate">${fmtSize(e.size)}</span></div>`;
       t.querySelector('.cap b').textContent = e.name;
       t.onclick = () => {
         if (READABLE.test(e.name)) window.BooxReader.open(e.path, e.name);
@@ -873,7 +882,7 @@ async function loadMedia() {
       grid.appendChild(t);
     });
     box.appendChild(grid);
-  } catch { box.innerHTML = emptyBox('Could not load media'); }
+  } catch { box.innerHTML = emptyBox(t('media.loadFail')); }
 }
 
 /* ---------------- transfer ---------------- */
@@ -911,7 +920,7 @@ async function loadPickerDir(dir) {
   pickerDir = dir;
   $('#pickerPath').textContent = dir;
   const list = $('#pickerList');
-  list.innerHTML = '<div class="picker-empty">Loading…</div>';
+  list.innerHTML = '<div class="picker-empty">' + t('pick.loading') + '</div>';
   try {
     const r = await api('/api/storage', { args: { dir, refresh: false } });
     const d = r.data || r;
@@ -919,7 +928,7 @@ async function loadPickerDir(dir) {
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     list.innerHTML = '';
     if (!dirs.length) {
-      list.innerHTML = '<div class="picker-empty">No sub-folders here</div>';
+      list.innerHTML = '<div class="picker-empty">' + t('pick.noSub') + '</div>';
       return;
     }
     for (const e of dirs) {
@@ -931,7 +940,7 @@ async function loadPickerDir(dir) {
       list.appendChild(b);
     }
   } catch {
-    list.innerHTML = '<div class="picker-empty">Could not read this folder</div>';
+    list.innerHTML = '<div class="picker-empty">' + t('pick.readFail') + '</div>';
   }
 }
 
@@ -953,12 +962,12 @@ async function doUpload(files) {
     const pct = row.querySelector('.p');
     try {
       await uploadFile(f, state.upDir || state.path, (p) => { pct.textContent = p + '%'; });
-      row.classList.add('done'); pct.textContent = 'done';
+      row.classList.add('done'); pct.textContent = t('tr.done');
       invalidateLibrary();
-      toast(`Sent ${f.name}`, 'ok');
+      toast(t('tr.sent', { name: f.name }), 'ok');
     } catch (e) {
-      row.classList.add('err'); pct.textContent = 'failed';
-      toast(`Failed: ${f.name}`, 'err');
+      row.classList.add('err'); pct.textContent = t('tr.failed');
+      toast(t('tr.sendFail', { name: f.name }), 'err');
     }
   }
   if (state.view === 'files') loadFiles();
@@ -973,21 +982,36 @@ function boot() {
     if (!/:\d+$/.test(v)) v += ':8085';
     state.base = 'http://' + v;
     localStorage.setItem('boox.base', state.base);
-    toast('Connecting…', 'info');
-    if (await ping()) { toast('Connected', 'ok'); showView(state.view); }
-    else toast('No response from device', 'err');
+    toast(t('conn.connecting'), 'info');
+    if (await ping()) { toast(t('conn.connected'), 'ok'); showView(state.view); }
+    else toast(t('conn.noResponse'), 'err');
   };
+  // language toggle
+  const langBtn = $('#btnLang');
+  if (langBtn) langBtn.onclick = () => {
+    i18n.toggle();
+    // re-render the active view so dynamically built strings refresh
+    renderDest();
+    renderCrumbs();
+    showView(state.view);
+  };
+  window.addEventListener('langchange', () => {
+    const lbl = $('#langLabel');
+    if (lbl) lbl.textContent = t('lang.toggle');
+    if (state.books.length) renderBooks();
+  });
+
   $('#fileSearch').oninput = () => loadFiles();
   $('#btnNewFolder').onclick = async () => {
-    const name = prompt('New folder name:');
+    const name = prompt(t('files.newFolderPrompt'));
     if (!name || !name.trim()) return;
     try {
       const r = await makeFolder(state.path, name.trim());
       if (r.successful === false) throw new Error(r.message || 'failed');
       invalidateLibrary();
-      toast(`Created ${name.trim()}`, 'ok');
+      toast(t('toast.created', { name: name.trim() }), 'ok');
       loadFiles();
-    } catch { toast('Could not create folder', 'err'); }
+    } catch { toast(t('toast.createFail'), 'err'); }
   };
   $('#ovRefresh').onclick = () => loadOverview();
   $('#btnRefreshFiles').onclick = () => loadFiles();
@@ -996,7 +1020,7 @@ function boot() {
     const n = clearCache();
     aggCache = null;
     state.books = [];
-    toast(`Cleared ${n} cached ${n === 1 ? 'entry' : 'entries'}`, 'ok');
+    toast(t('toast.cacheCleared', { n }), 'ok');
     if (state.view === 'library') loadLibrary();
     else loadFiles();
   };  $('#btnBrowse').onclick = () => $('#upFilename').click();
@@ -1017,7 +1041,7 @@ function boot() {
       state.upDir = dir;
       if (destInput) destInput.value = dir;
       renderDest();
-      toast('Uploads will go to ' + dir, 'info');
+      toast(t('toast.uploadsTo', { dir }), 'info');
     });
   };
   const pc = $('#pickerClose');

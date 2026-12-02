@@ -71,6 +71,28 @@ The device must be on the same network with BooxDrop running. Use `http://`,
 
 ---
 
+## Languages
+
+The UI ships in **English** and **Hebrew**. The globe button in the header
+switches instantly — no reload — and the choice is remembered in `localStorage`.
+
+Hebrew switches the whole document to `dir="rtl"`, mirroring the sidebar, nav,
+row layout, chips and toasts. Two things deliberately stay LTR because they are
+technical, not prose:
+
+- **Numbers** — file sizes (`50 MB`), the page counter (`3 / 164`) and storage
+  figures are isolated with `dir="ltr"` + `unicode-bidi: isolate`, otherwise
+  bidi reordering renders them as `MB 50`.
+- **The reader chrome** — only the document body follows the book's direction,
+  so the close button and page counter never jump sides.
+
+Device-supplied names (media categories, folder names, file names) are mapped
+through the dictionary where a translation exists; anything unknown falls back
+to the original string rather than showing a raw key.
+
+Adding a language is one object in `dashboard/i18n.js` plus its tag in the `RTL`
+set if it's right-to-left.
+
 ## Reading direction (RTL/LTR)
 
 Navigation adapts per document, because in Hebrew/Arabic books the "next" page is

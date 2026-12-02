@@ -30,7 +30,7 @@
       <div class="rdr-bar">
         <div class="rdr-title" id="rdrTitle"></div>
         <div class="rdr-tools" id="rdrTools"></div>
-        <button class="rdr-x" id="rdrClose" title="Close (Esc)">
+        <button class="rdr-x" id="rdrClose" title="" aria-label="">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
@@ -60,6 +60,20 @@
   }
 
   function setTools(html) { toolsEl.innerHTML = html; }
+
+  /* Localized labels for the reader chrome (tooltips + aria). */
+  function applyReaderLabels() {
+    const set = (sel, key, attr) => {
+      const el = toolsEl.querySelector(sel);
+      if (el) { el.setAttribute(attr, t(key)); if (attr === 'title') el.title = t(key); }
+    };
+    set('#rdrFit', 'rdr.fit', 'title');
+    set('#rdrFontDn', 'rdr.smaller', 'title');
+    set('#rdrFontUp', 'rdr.larger', 'title');
+    set('#rdrTheme', 'rdr.theme', 'title');
+    const x = overlay && overlay.querySelector('#rdrClose');
+    if (x) { x.title = t('rdr.close'); x.setAttribute('aria-label', t('rdr.close')); }
+  }
 
   /* ---- direction handling -------------------------------------------------
      Reading direction controls which on-screen edge means "previous" vs
@@ -107,8 +121,8 @@
     edgeNextBtn.onclick = rightFn;
     edgePrevBtn.setAttribute('aria-label', rtl ? 'Next' : 'Previous');
     edgeNextBtn.setAttribute('aria-label', rtl ? 'Previous' : 'Next');
-    edgePrevBtn.title = rtl ? 'Next (→)' : 'Previous (←)';
-    edgeNextBtn.title = rtl ? 'Previous (←)' : 'Next (→)';
+    edgePrevBtn.title = (rtl ? t('rdr.next') : t('rdr.prev')) + (rtl ? ' (→)' : ' (←)');
+    edgeNextBtn.title = (rtl ? t('rdr.prev') : t('rdr.next')) + (rtl ? ' (←)' : ' (→)');
 
     navPrev = prev;
     navNext = next;
@@ -144,16 +158,16 @@
     document.body.style.overflow = 'hidden';
     titleEl.textContent = name;
     setTools('');
-    spinner('Loading…');
-    Promise.resolve().then(runner).catch((e) => fail('Could not open this file.<br><small>' + (e && e.message ? e.message : e) + '</small>'));
+    spinner(t('rdr.loading'));
+    Promise.resolve().then(runner).catch((e) => fail(t('rdr.openFail') + '<br><small>' + (e && e.message ? e.message : e) + '</small>'));
   }
 
   /* ---------------- PDF ---------------- */
   async function openPdf(path, name, startPage = 1) {
     const pdfjs = await loadPdfJs();
-    spinner('Fetching PDF…');
+    spinner(t('rdr.fetchPdf'));
     const data = await bytesFor(path);
-    spinner('Parsing…');
+    spinner(t('rdr.parsing'));
     const doc = await pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: true }).promise;
 
     let page = Math.min(Math.max(1, startPage), doc.numPages);
@@ -169,7 +183,7 @@
       <button class="rdr-b" id="rdrZoomOut">−</button>
       <span class="rdr-z" id="rdrZoomLbl">100%</span>
       <button class="rdr-b" id="rdrZoomIn">+</button>
-      <button class="rdr-b" id="rdrFit" title="Fit page (F)">Fit</button>`);
+      <button class="rdr-b" id="rdrFit" title="">Fit</button>`);
 
     bodyEl.innerHTML = `<div class="rdr-pdfwrap"><canvas id="rdrCanvas"></canvas></div>`;
     const wrap = bodyEl.querySelector('.rdr-pdfwrap');
@@ -249,6 +263,7 @@
     bodyEl.focus();
     document.addEventListener('keydown', onKey);
     pdfKeyHandler = onKey;
+    applyReaderLabels();
 
     const ro = new ResizeObserver(() => { if (fitMode !== 'none') render(); });
     ro.observe(wrap);
@@ -277,7 +292,7 @@
         document.head.appendChild(s);
       });
     }
-    spinner('Fetching EPUB…');
+    spinner(t('rdr.fetchEpub'));
     const raw = await bytesFor(path);
     const zip = await window.JSZip.loadAsync(raw);
 
@@ -291,9 +306,9 @@
     if (!opfPath) {
       opfPath = Object.keys(zip.files).find((n) => /\.opf$/i.test(n) && !zip.files[n].dir) || null;
     }
-    if (!opfPath) throw new Error('This file has no OPF package document — it may not be an EPUB.');
+    if (!opfPath) throw new Error(t('rdr.errNoOpf'));
     let opf = await getText(opfPath);
-    if (opf == null) throw new Error(`OPF listed but missing from the archive (${opfPath}).`);
+    if (opf == null) throw new Error(t('rdr.errOpfMissing', { path: opfPath }));
     const opfDir = dirOf(opfPath);
 
     // Strip a BOM and any XML declaration quirks that make the XML parser bail.
@@ -345,7 +360,7 @@
     }
 
     if (!parsed || !items.length) {
-      throw new Error('Could not read the EPUB manifest — the package document is malformed.');
+      throw new Error(t('rdr.errManifest'));
     }
 
     // manifest: id -> resolved path
@@ -384,7 +399,7 @@
     }
     if (!chapters.length) {
       const kinds = [...new Set(items.map((i) => i.type).filter(Boolean))].slice(0, 5).join(', ') || 'none';
-      throw new Error(`No readable chapters found (${items.length} manifest items; types: ${kinds}).`);
+      throw new Error(t('rdr.errNoChapters', { n: items.length, kinds }));
     }
 
     // Preload caches
@@ -413,9 +428,9 @@
       <span class="rdr-page" id="rdrChapLbl"></span>
       <button class="rdr-b" id="rdrNext">›</button>
       <span class="rdr-sep"></span>
-      <button class="rdr-b" id="rdrFontDn" title="Smaller">A−</button>
-      <button class="rdr-b" id="rdrFontUp" title="Larger">A+</button>
-      <button class="rdr-b" id="rdrTheme" title="Theme">◐</button>`);
+      <button class="rdr-b" id="rdrFontDn" title="">A−</button>
+      <button class="rdr-b" id="rdrFontUp" title="">A+</button>
+      <button class="rdr-b" id="rdrTheme" title="">◐</button>`);
 
     bodyEl.innerHTML = `<div class="rdr-epub" id="rdrEpub"></div>`;
     const host = bodyEl.querySelector('#rdrEpub');
@@ -474,7 +489,7 @@
       const hasText = (chDiv.innerText || '').trim().length > 0;
       const hasImg = chDiv.querySelectorAll('img').length > 0;
       if (!hasText && !hasImg) {
-        chDiv.innerHTML = `<div class="rdr-empty">${idx === 0 ? 'Cover' : 'Section break'}</div>`;
+        chDiv.innerHTML = `<div class="rdr-empty">${idx === 0 ? t('rdr.cover') : t('rdr.sectionBreak')}</div>`;
       }
     }
 
@@ -551,6 +566,7 @@
     bodyEl.focus();
     document.addEventListener('keydown', onKey);
     epubKeyHandler = onKey;
+    applyReaderLabels();
     let sx = null;
     host.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
     host.addEventListener('touchend', (e) => {
@@ -568,12 +584,10 @@
     if (e === 'epub') return openWith(name || path, () => openEpub(path, name || path));
     if (e === 'azw3' || e === 'mobi' || e === 'djvu' || e === 'fb2' || e === 'cbz' || e === 'cbr') {
       return openWith(name || path, () => {
-        fail(`<b>${e.toUpperCase()}</b> isn’t supported in the reader yet.<br><br>
-              <small>${e === 'azw3' || e === 'mobi'
-                ? 'Kindle files use a proprietary container. Convert to EPUB with Calibre.'
-                : e === 'djvu'
-                ? 'DjVu needs its own codec. Convert to PDF with DjVuLibre.'
-                : 'Try converting this to EPUB or PDF.'}</small>`);
+        const hint = (e === 'azw3' || e === 'mobi') ? t('rdr.hintKindle')
+                   : (e === 'djvu') ? t('rdr.hintDjvu')
+                   : t('rdr.hintOther');
+        fail(t('rdr.unsupported', { fmt: e.toUpperCase(), hint }));
       });
     }
     // Unknown: let the browser try

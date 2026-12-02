@@ -420,3 +420,48 @@ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:680}
   .dest-wrap{flex-wrap:wrap;gap:6px}
   .dest-lbl{display:none}
 }
+
+/* ================= RTL (Hebrew) =================
+   The dashboard mirrors when <html dir="rtl">. Layout uses logical properties
+   where possible; these rules cover the physical edges that don't flip. */
+[dir="rtl"] .side{border-right:0;border-left:1px solid var(--stroke)}
+[dir="rtl"] .top-right{margin-left:0;margin-right:auto}
+[dir="rtl"] .nav button{text-align:right}
+[dir="rtl"] .nav .badge{margin-left:0;margin-right:auto}
+[dir="rtl"] .nav svg{transform:scaleX(-1)}
+[dir="rtl"] .row .sz,[dir="rtl"] .row .dt{text-align:left}
+[dir="rtl"] .row .act{justify-content:flex-start}
+[dir="rtl"] .crumbs{flex-direction:row-reverse;justify-content:flex-end}
+[dir="rtl"] .card .v small{margin-left:0;margin-right:3px}
+[dir="rtl"] .cap b,[dir="rtl"] .cap span{text-align:right}
+[dir="rtl"] .fmt{right:auto;left:6px}
+[dir="rtl"] .book .pr i{float:right}
+[dir="rtl"] .picker-item{text-align:right}
+[dir="rtl"] .picker-item .c{margin-left:0;margin-right:auto}
+[dir="rtl"] .picker-f .btn:last-child{margin-left:0;margin-right:auto}
+[dir="rtl"] .toast{text-align:right}
+[dir="rtl"] #toasts{right:auto;left:22px}
+[dir="rtl"] .up{font-variant-numeric:normal}
+[dir="rtl"] .up .p{text-align:left}
+[dir="rtl"] .dest-wrap{flex-direction:row-reverse}
+[dir="rtl"] .chips{flex-direction:row-reverse}
+
+/* keep technical strings LTR even in Hebrew UI */
+[dir="rtl"] .dest-input,
+[dir="rtl"] .field input,
+[dir="rtl"] .picker-path,
+[dir="rtl"] .rdr-page,
+[dir="rtl"] .rdr-z{dir:ltr}
+
+/* reader chrome stays LTR; only the document body follows the book */
+#reader{direction:ltr}
+#reader .rdr-title{direction:inherit}
+
+/* keep numeric/technical strings from being reordered by bidi */
+[dir="rtl"] .sz,[dir="rtl"] .dt,[dir="rtl"] .up .p,[dir="rtl"] .card .v,
+[dir="rtl"] .cap span{unicode-bidi:isolate}
+
+/* storage figure must read "25.2GB / 128GB" in both directions */
+.card .v .figure{display:inline-flex;align-items:baseline;direction:ltr;
+  unicode-bidi:isolate;font-size:inherit;font-weight:inherit;letter-spacing:inherit}
+.card .v .figure small{margin-inline-start:4px}

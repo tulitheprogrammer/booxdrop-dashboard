@@ -18,6 +18,7 @@ chmod +x "$APP/Contents/MacOS/BooxDrop"
 cp "$ROOT/dashboard/index.html" \
    "$ROOT/dashboard/app.js" \
    "$ROOT/dashboard/reader.js" \
+   "$ROOT/dashboard/i18n.js" \
    "$ROOT/dashboard/styles.css" \
    "$ROOT/dashboard/favicon.png" \
    "$APP/Contents/Resources/dashboard/"
