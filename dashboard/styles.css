@@ -465,3 +465,13 @@ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:680}
 .card .v .figure{display:inline-flex;align-items:baseline;direction:ltr;
   unicode-bidi:isolate;font-size:inherit;font-weight:inherit;letter-spacing:inherit}
 .card .v .figure small{margin-inline-start:4px}
+
+/* library header: add-books controls */
+.lib-h{flex-wrap:wrap;gap:10px}
+.lib-h .right{flex-wrap:wrap}
+.lib-h .dest-input{width:min(300px,38vw)}
+@media(max-width:900px){
+  .lib-h{padding:11px 12px}
+  .lib-h .right{width:100%}
+  .lib-h .dest-input{width:100%}
+}

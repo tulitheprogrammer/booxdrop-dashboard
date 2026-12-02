@@ -592,6 +592,10 @@ function folderEntryToBook(e) {
 }
 
 async function loadFolderBooks(dir) {
+  // "Focused directory" is where new books should land, so follow it.
+  state.libDir = dir;
+  const li = $('#libDest');
+  if (li) li.value = dir;
   const grid = $('#books');
   grid.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   try {
@@ -668,12 +672,23 @@ async function loadLibrary() {
       .filter((s) => s.bookCount > 0)
       .sort((a, b) => b.bookCount - a.bookCount);
     const total = state.shelves.reduce((a, c) => a + c.bookCount, 0);
-    const chips = [{ name: 'All books', bookCount: total, uid: 'all' }].concat(state.shelves);
+    const chips = [{ name: t('lib.all'), bookCount: total, uid: 'all' }].concat(state.shelves);
+    // Books that belong to NO shelf. The aggregate query (libraryUniqueId:null)
+    // returns exactly that set — it is not "all books" paginated, it is the
+    // un-shelved remainder, which is why it caps at 19 regardless of `limit`.
+    try {
+      const un = await getLibrary(null, 0, 300);
+      state.unshelved = un.visibleBookList || un.data?.visibleBookList || [];
+    } catch { state.unshelved = []; }
+
     // The device only indexes Books/ and Push/ into its library. Anything saved
     // elsewhere (e.g. a Transfer into /storage/emulated/0 root) never appears in
     // a shelf, so offer a direct folder browser for those.
+    if (state.unshelved && state.unshelved.length) {
+      chips.push({ name: t('lib.noShelf'), bookCount: state.unshelved.length, uid: 'noshelf' });
+    }
     chips.push({
-      name: 'Browse folder…',
+      name: t('lib.browseFolder'),
       bookCount: state.folderBooks ? state.folderBooks.length : 0,
       uid: 'folder',
     });
@@ -777,6 +792,9 @@ async function loadShelf() {
         });
       });
       state.books.sort((a, b) => (b.metadata?.createdAt || '').localeCompare(a.metadata?.createdAt || ''));
+      state.libTotal = state.books.length;
+    } else if (state.shelf === 'noshelf') {
+      state.books = state.unshelved || [];
       state.libTotal = state.books.length;
     } else if (state.shelf === 'folder') {
       state.books = state.folderBooks || [];
@@ -951,18 +969,25 @@ function renderDest() {
   el.textContent = dir;
   el.title = dir;
 }
-async function doUpload(files) {
+/* Upload a batch into an explicit destination folder.
+   `ctx` lets the same code drive the Transfer view and the Library view:
+     { dest, upsEl, onDone } */
+async function doUpload(files, ctx = {}) {
+  const dest = ctx.dest || state.upDir || state.path;
+  const upsEl = ctx.upsEl || $('#ups');
   const list = [...files];
+  let ok = 0;
   for (const f of list) {
     const row = document.createElement('div');
     row.className = 'up';
     row.innerHTML = `<span class="n"></span><span class="p">0%</span><span></span>`;
     row.querySelector('.n').textContent = f.name;
-    $('#ups').prepend(row);
+    if (upsEl) upsEl.prepend(row);
     const pct = row.querySelector('.p');
     try {
-      await uploadFile(f, state.upDir || state.path, (p) => { pct.textContent = p + '%'; });
+      await uploadFile(f, dest, (p) => { pct.textContent = p + '%'; });
       row.classList.add('done'); pct.textContent = t('tr.done');
+      ok++;
       invalidateLibrary();
       toast(t('tr.sent', { name: f.name }), 'ok');
     } catch (e) {
@@ -970,8 +995,11 @@ async function doUpload(files) {
       toast(t('tr.sendFail', { name: f.name }), 'err');
     }
   }
-  if (state.view === 'files') loadFiles();
+  if (ctx.onDone) ctx.onDone(ok);
+  else if (state.view === 'files') loadFiles();
+  return ok;
 }
+
 
 /* ---------------- wire up ---------------- */
 function boot() {
@@ -1026,6 +1054,44 @@ function boot() {
   };  $('#btnBrowse').onclick = () => $('#upFilename').click();
 
   // destination: editable + picker
+  // ---- Library view: add books straight into the focused folder ----
+  const libInput = $('#libDest');
+  const libPick = $('#libDestPick');
+  const libAdd = $('#libAddFiles');
+  const libFile = $('#libFileInput');
+  if (libInput) {
+    libInput.value = state.libDir || '/storage/emulated/0/Books';
+    libInput.onchange = () => {
+      const v = libInput.value.trim();
+      state.libDir = v || '/storage/emulated/0/Books';
+      libInput.value = state.libDir;
+    };
+  }
+  if (libPick) libPick.onclick = () => {
+    openPicker(state.libDir || '/storage/emulated/0/Books', (dir) => {
+      state.libDir = dir;
+      if (libInput) libInput.value = dir;
+      toast(t('toast.uploadsTo', { dir }), 'info');
+    });
+  };
+  if (libAdd) libAdd.onclick = () => libFile && libFile.click();
+  if (libFile) libFile.onchange = async (e) => {
+    const files = e.target.files;
+    if (files && files.length) {
+      const dest = state.libDir || '/storage/emulated/0/Books';
+      await doUpload(files, {
+        dest,
+        upsEl: null,
+        onDone: () => {
+          // Refresh whatever shelf/folder is focused so the new book appears.
+          if (state.shelf === 'folder' && state.folderPath) loadFolderBooks(state.folderPath);
+          else loadShelf();
+        },
+      });
+    }
+    e.target.value = '';
+  };
+
   const destInput = $('#upDest');
   if (destInput) {
     destInput.value = state.path;

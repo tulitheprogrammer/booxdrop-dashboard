@@ -53,6 +53,9 @@
 
       /* library */
       'lib.all': 'All books',
+      'lib.noShelf': 'No shelf',
+      'lib.addBooks': 'Add books',
+      'lib.addFiles': 'Choose files',
       'lib.browseFolder': 'Browse folder…',
       'lib.empty': 'No books on this shelf',
       'lib.loadFail': 'Could not load library',
@@ -173,6 +176,9 @@
       'files.confirmDelete': 'למחוק את "{name}" מהמכשיר?',
 
       'lib.all': 'כל הספרים',
+      'lib.noShelf': 'ללא מדף',
+      'lib.addBooks': 'הוספת ספרים',
+      'lib.addFiles': 'בחר קבצים',
       'lib.browseFolder': 'עיין בתיקייה…',
       'lib.empty': 'אין ספרים במדף הזה',
       'lib.loadFail': 'טעינת הספרייה נכשלה',
