@@ -24,6 +24,9 @@ cp "$ROOT/dashboard/index.html" \
    "$APP/Contents/Resources/dashboard/"
 
 mkdir -p "$APP/Contents/Resources/dashboard/vendor"
+mkdir -p "$APP/Contents/Resources/dashboard/langs"
+cp "$ROOT/dashboard/langs/"*.js \
+   "$APP/Contents/Resources/dashboard/langs/"
 cp "$ROOT/dashboard/vendor/"*.mjs \
    "$ROOT/dashboard/vendor/"*.js \
    "$APP/Contents/Resources/dashboard/vendor/" 2>/dev/null || true

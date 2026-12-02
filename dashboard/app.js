@@ -271,7 +271,7 @@ function showView(v) {
   if (v === 'files') loadFiles();
   if (v === 'library') loadLibrary();
   if (v === 'media') loadMedia();
-  if (v === 'transfer') renderDest();
+  renderDest();
 }
 
 async function loadOverview() {
@@ -596,6 +596,7 @@ async function loadFolderBooks(dir) {
   state.libDir = dir;
   const li = $('#libDest');
   if (li) li.value = dir;
+  renderDest();
   const grid = $('#books');
   grid.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   try {
@@ -707,6 +708,7 @@ async function loadLibrary() {
           return;
         }
         loadShelf();
+        renderDest();
       };
       shelves.appendChild(b);
     });
@@ -962,13 +964,46 @@ async function loadPickerDir(dir) {
   }
 }
 
-function renderDest() {
-  const el = $('#upDest');
-  if (!el) return;
-  const dir = state.upDir || state.path;
-  el.textContent = dir;
-  el.title = dir;
+/* The folder an upload should land in, depending on context.
+   Library + a focused folder → that folder; otherwise the explicit destination. */
+function activeDest() {
+  if (state.view === 'library' && state.shelf === 'folder' && state.folderPath) {
+    return state.folderPath;
+  }
+  if (state.view === 'library') return state.libDir || state.upDir || state.path;
+  return state.upDir || state.path;
 }
+
+/* Reflect the resolved destination in both drop zones + the sidebar. */
+function renderDest() {
+  const dest = activeDest();
+  const sd = $('#sideDest');
+  if (sd) { sd.textContent = dest; sd.title = dest; }
+  const el = $('#upDest');
+  if (el && state.view === 'transfer') el.value = dest;
+  const ld = $('#libDest');
+  if (ld && state.view === 'library' && state.shelf === 'folder') ld.value = dest;
+}
+
+/* Refresh whatever list is focused so a new upload shows up immediately. */
+function refreshFocused() {
+  if (state.view === 'library') {
+    if (state.shelf === 'folder' && state.folderPath) loadFolderBooks(state.folderPath);
+    else loadShelf();
+  } else if (state.view === 'files') {
+    loadFiles();
+  }
+}
+
+/* Shared handler for the sidebar and any other drop target. */
+async function uploadToFocused(files) {
+  const dest = activeDest();
+  if (!files || !files.length) return;
+  const n = await doUpload(files, { dest, upsEl: $('#ups'), onDone: refreshFocused });
+  if (n) toast(t('side.addedTo', { n, dir: dest }), 'ok');
+}
+
+
 /* Upload a batch into an explicit destination folder.
    `ctx` lets the same code drive the Transfer view and the Library view:
      { dest, upsEl, onDone } */
@@ -1126,6 +1161,29 @@ function boot() {
     if (el && !el.hidden && e.key === 'Escape') { e.stopPropagation(); closePicker(); }
   }, true);
   $('#upFilename').onchange = (e) => { doUpload(e.target.files); e.target.value = ''; };
+
+  // ---- sidebar drop target ----
+  const sideDrop = $('#sideDrop');
+  const sidePick = $('#sideDropPick');
+  const sideInput = $('#sideFileInput');
+  if (sidePick) sidePick.onclick = () => sideInput && sideInput.click();
+  if (sideInput) sideInput.onchange = async (e) => {
+    await uploadToFocused(e.target.files);
+    e.target.value = '';
+  };
+  if (sideDrop) {
+    ['dragenter', 'dragover'].forEach((ev) => sideDrop.addEventListener(ev, (e) => {
+      e.preventDefault(); e.stopPropagation(); sideDrop.classList.add('hot');
+    }));
+    ['dragleave', 'dragend'].forEach((ev) => sideDrop.addEventListener(ev, (e) => {
+      e.preventDefault(); e.stopPropagation(); sideDrop.classList.remove('hot');
+    }));
+    sideDrop.addEventListener('drop', async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      sideDrop.classList.remove('hot');
+      await uploadToFocused(e.dataTransfer.files);
+    });
+  }
 
   const dz = $('#dropzone');
   ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => {

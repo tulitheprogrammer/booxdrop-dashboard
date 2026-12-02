@@ -475,3 +475,22 @@ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:680}
   .lib-h .right{width:100%}
   .lib-h .dest-input{width:100%}
 }
+
+/* ---------------- sidebar drop zone ---------------- */
+.side-drop{margin-top:auto;padding:10px;border-radius:11px;
+  border:1px dashed rgba(255,255,255,.16);background:rgba(255,255,255,.02);
+  display:flex;flex-direction:column;gap:8px;transition:.16s}
+.side-drop.hot{border-color:var(--accent);background:rgba(110,231,255,.13)}
+.side-drop-btn{display:flex;align-items:center;justify-content:center;gap:7px;
+  padding:9px 10px;border-radius:9px;font-size:12.5px;font-weight:600;
+  background:var(--panel-2);border:1px solid var(--stroke);color:var(--text);transition:.14s}
+.side-drop-btn:hover{border-color:var(--accent);color:var(--accent)}
+.side-drop-btn svg{width:15px;height:15px;flex:none}
+.side-drop-hint{font-size:10.5px;color:var(--dim);line-height:1.5;text-align:center}
+.side-dest{display:block;margin-top:3px;font-size:10px;font-weight:600;color:var(--accent);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
+[dir="rtl"] .side-drop-hint{text-align:center}
+@media(max-width:900px){
+  .side-drop{display:none}
+}

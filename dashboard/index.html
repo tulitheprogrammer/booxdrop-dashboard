@@ -39,6 +39,19 @@
       </button>
     </nav>
 
+    <!-- sidebar drop target: upload into the focused folder/shelf -->
+    <div class="side-drop" id="sideDrop">
+      <input type="file" id="sideFileInput" multiple hidden>
+      <button class="side-drop-btn" id="sideDropPick">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+        <span data-i18n="side.addFiles">Add files</span>
+      </button>
+      <div class="side-drop-hint">
+        <span data-i18n="side.dropHere">Drop files to add</span>
+        <b class="side-dest" id="sideDest" dir="ltr">/storage/emulated/0/Books</b>
+      </div>
+    </div>
+
     <div class="side-foot">
       <div class="conn"><span class="dot" id="dot"></span><span id="connTxt" data-i18n="conn.not">Not connected</span></div>
       <button id="btnClearCache" class="cache-btn" title="Clear cached library and file lists">
@@ -207,6 +220,8 @@
   </div>
 
   <script src="i18n.js"></script>
+<script src="langs/en.js"></script>
+<script src="langs/he.js"></script>
 <script src="app.js"></script>
 <script src="reader.js"></script>
 </body>

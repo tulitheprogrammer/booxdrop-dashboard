@@ -90,8 +90,30 @@ Device-supplied names (media categories, folder names, file names) are mapped
 through the dictionary where a translation exists; anything unknown falls back
 to the original string rather than showing a raw key.
 
-Adding a language is one object in `dashboard/i18n.js` plus its tag in the `RTL`
-set if it's right-to-left.
+### Adding a language
+
+Languages are **plugins**. Drop a file in `dashboard/langs/` that registers
+itself and add one `<script>` tag — no changes to `i18n.js` or `app.js`:
+
+```js
+// dashboard/langs/fr.js
+i18n.register({
+  code: 'fr', name: 'Français', dir: 'ltr',
+  strings: { 'nav.overview': 'Vue d’ensemble', /* ... */ },
+});
+```
+
+```html
+<script src="langs/fr.js"></script>
+```
+
+`dir: 'rtl'` is all that's needed for a right-to-left language — the layout
+mirrors via `styles.css`. See **[langs/README.md](dashboard/langs/README.md)**
+for the full guide, including the numbering rules and how to verify nothing is
+missing.
+
+`t()` falls back to English, then to the raw key, so a partially translated
+language still works.
 
 ## Reading direction (RTL/LTR)
 
@@ -184,18 +206,22 @@ Two features deal with this:
 view is an **editable field** with a **Pick…** button that opens a real folder
 browser, so you can send files anywhere without them being stranded.
 
-**2. Library has its own upload controls.** The Library header accepts files and
+**2. Drag and drop anywhere.** Drop files on the **sidebar drop zone** to send
+them into the folder you're focused on — it shows the resolved destination and
+follows the active view, so uploading never lands somewhere unexpected.
+
+**3. Library has its own upload controls.** The Library header accepts files and
 sends them into whatever folder is focused — so a book you add while browsing a
 folder lands there and appears immediately, no trip to the Files view. The
 destination follows the focused folder automatically and can be edited or
 re-picked.
 
-**3. Library → "No shelf"** collects books that belong to no shelf at all. The
+**4. Library → "No shelf"** collects books that belong to no shelf at all. The
 device's aggregate query (`libraryUniqueId: null`) returns exactly that set — it
 is the un-shelved remainder, not "all books" paginated, which is why it caps at
 ~19 regardless of `limit`.
 
-**4. Library → "Browse folder…"** scans any folder (recursively, 3 levels) for
+**5. Library → "Browse folder…"** scans any folder (recursively, 3 levels) for
 book files and shows them in the same grid, with format badges and working
 reader support. This is how you reach books the library index doesn't know
 about.
@@ -320,6 +346,8 @@ dashboard/
   reader.js           PDF + EPUB readers
   styles.css          theme and layout
   vendor/             pdf.js + JSZip (vendored, works offline)
+  i18n.js             language plugin registry
+  langs/              one file per language (en.js, he.js, ...) + guide
 native/
   main.swift          macOS WebKit shell + embedded loopback server
 build-app.sh          builds and installs BooxDrop.app
