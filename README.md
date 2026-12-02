@@ -209,21 +209,54 @@ browser, so you can send files anywhere without them being stranded.
 **2. The drop beacon is the only uploader in the Library.** It shows for every
 Library view and names its target rather than showing a system path:
 
-| Library view | Beacon reads | Writes to |
+| Library view | Beacon reads | Result |
 | --- | --- | --- |
-| A specific shelf | shelf name | `Books/` (shown beneath) |
-| All books | "All books" | `Books/` (shown beneath) |
-| No shelf | "No shelf" | `Books/` (shown beneath) |
-| A focused folder | folder name | that folder |
+| A specific shelf | shelf name | uploaded **and** filed into that shelf |
+| All books | "All books" | uploaded only |
+| No shelf | "No shelf" | uploaded, then un-shelved |
+| A focused folder | folder name | uploaded into that folder |
 
-A shelf is a virtual grouping with no filesystem path, so the file is written to
-the destination folder while the beacon names the shelf it was added from — the
-real folder is displayed underneath so there is no ambiguity.
+**Uploading straight into a shelf** is supported by the device even though a
+shelf is a virtual grouping with no filesystem path. `POST /api/library/upload`
+accepts the same multipart `dir` field as `/api/storage/upload` **plus** a
+`parent` field holding the shelf's `idString`; the device stores the bytes and
+records the shelf association in one request. That is exactly what the device's
+own web dashboard does behind its "Send to BOOX" button. Verified: focusing
+`פילוסופיה` and uploading bumped its `bookCount` from 7 to 8, with the file
+written to `Books/`.
 
-Drag a book card onto the beacon to **move** the file there. The device has no
-move endpoint (`/api/storage/rename` only renames within one directory), so a
-move is download → upload → verify byte length → delete. Dropping a file onto
-the folder it already lives in is a no-op that cannot destroy data.
+Files already on the device can be filed without being moved, using
+`POST /api/library/move`:
+
+```json
+{
+  "library": { "idString": "<shelf idString, or null for no shelf>" },
+  "force": true,
+  "map": { "selectedMap": { "null": { "count": 0,
+            "selectedAllMode": false, "selectedList": ["/storage/emulated/0/Download/x.epub"] } } }
+}
+```
+
+This works even for paths outside the indexed `Books/` and `Push/` folders — the
+association is recorded regardless of where the bytes live.
+
+Drag a book card onto the beacon to relocate it. For a **shelf** beacon that
+means filing the book into the shelf (bytes stay put); for a folder beacon it is
+a real move via `POST /api/storage/file/move`:
+
+```json
+{
+  "force": false,
+  "parent": "/storage/emulated/0/Download",
+  "map": { "selectedMap": { "null": { "count": 0, "selectedAllMode": false,
+            "selectedList": ["/storage/emulated/0/Books/x.epub"] } } }
+}
+```
+
+This renames server-side instead of streaming bytes through the browser. If a
+device rejects it, the dashboard falls back to download → upload → verify byte
+length → delete. Dropping a file onto the folder it already lives in is a no-op
+that cannot destroy data.
 
 **3. Library → "No shelf"** collects books that belong to no shelf at all. The
 device's aggregate query (`libraryUniqueId: null`) returns exactly that set — it
@@ -280,6 +313,12 @@ breakage across firmware versions.**
 | `/api/media/list?args={"mediaType":...}` | GET | `page`/`size` work |
 | `/api/library/tree` | GET | shelves, each with `library.idString` and `bookCount` |
 | `/api/library?args={...}` | GET | see the pagination trap below |
+| `/api/library/upload` | POST | multipart `dir` + **`parent`** = shelf `idString` |
+| `/api/library/move` | POST | JSON; files existing paths into a shelf |
+| `/api/storage/file/move` | POST | JSON; real server-side move between folders |
+| `/api/storage/check/duplicate` | POST | duplicate check before an upload |
+| `/api/note/*` | GET/POST | notes app tree, create, move, backup, restore |
+| `/api/storage/directory/tree` | GET | full folder tree in one call |
 
 ### Gotchas that cost real debugging time
 

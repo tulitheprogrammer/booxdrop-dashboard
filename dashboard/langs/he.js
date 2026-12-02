@@ -129,6 +129,7 @@ i18n.register({
       'beacon.choose': 'בחר קבצים…',
       'beacon.dropNew': 'גרור קבצים לכאן כדי להוסיף',
       'beacon.dropToMove': 'גרור לכאן כדי להעביר',
+      'beacon.dropToShelf': 'הוסף למדף הזה',
       'toast.moving': 'מעביר {n} קבצים אל {dest}…',
       'toast.moved': 'הועברו {n} קבצים אל {dest}',
       'toast.moveFail': '{n} העברות נכשלו: {err}',

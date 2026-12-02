@@ -119,6 +119,7 @@ i18n.register({
       'beacon.choose': 'Выбрать файлы…',
       'beacon.dropNew': 'Перетащите файлы сюда, чтобы добавить',
       'beacon.dropToMove': 'Перетащите сюда, чтобы переместить',
+      'beacon.dropToShelf': 'Добавить на эту полку',
       'toast.moving': 'Перемещение файлов ({n}) в {dest}…',
       'toast.moved': 'Перемещено файлов: {n} в {dest}',
       'toast.moveFail': 'Не удалось переместить ({n}): {err}',

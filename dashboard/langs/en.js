@@ -140,6 +140,7 @@ i18n.register({
       'beacon.choose': 'Choose files…',
       'beacon.dropNew': 'Drop files here to add',
       'beacon.dropToMove': 'Drop to move here',
+      'beacon.dropToShelf': 'Add to this shelf',
       'toast.moving': 'Moving {n} file(s) to {dest}…',
       'toast.moved': 'Moved {n} file(s) to {dest}',
       'toast.moveFail': '{n} move(s) failed: {err}',

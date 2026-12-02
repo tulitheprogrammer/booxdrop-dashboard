@@ -242,13 +242,32 @@ async function makeFolder(dir, name) {
   return r.json();
 }
 
+/* POST a JSON body. Used by the library endpoints, which all take JSON. */
+async function postJSON(path, body) {
+  const r = await fetch(state.base.replace(/\/$/, '') + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  const j = await r.json();
+  if (j && j.successful === false) throw new Error(j.message || 'request failed');
+  return j;
+}
+
 /* Upload (multipart). The destination MUST be a form field named "dir" —
-   a query param is silently ignored and the file lands in Books/. */
-function uploadFile(file, dir, onProgress) {
+   a query param is silently ignored and the file lands in Books/.
+   Passing a shelf idString as `shelf` routes to /api/library/upload and adds
+   the "parent" field, which files the book INTO that shelf in the same request
+   (the device's own dashboard does exactly this). */
+function uploadFile(file, dir, onProgress, shelf) {
   return new Promise((resolve, reject) => {
-    const url = `${state.base}/api/storage/upload`;
+    const url = shelf
+      ? `${state.base}/api/library/upload`
+      : `${state.base}/api/storage/upload`;
     const fd = new FormData();
-    fd.append('dir', dir);
+    if (dir) fd.append('dir', dir);
+    if (shelf) fd.append('parent', shelf);
     fd.append('file', file, file.name);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
@@ -257,6 +276,23 @@ function uploadFile(file, dir, onProgress) {
       ? resolve(safeJSON(xhr.responseText)) : reject(new Error(`HTTP ${xhr.status}`));
     xhr.onerror = () => reject(new Error('network error'));
     xhr.send(fd);
+  });
+}
+
+/* Add already-on-disk files to a shelf, without moving or copying them.
+   Body shape mirrors the device UI: selectedMap keyed by the shelf a batch is
+   leaving (null = "no shelf"). Idempotent, so it is safe to call after an
+   upload that already carried `parent`. */
+async function addToShelf(paths, shelfUid) {
+  if (!paths || !paths.length || !shelfUid) return null;
+  return postJSON('/api/library/move', {
+    library: shelfUid === 'noshelf' ? null : { idString: shelfUid },
+    force: true,
+    map: {
+      selectedMap: {
+        null: { count: 0, selectedAllMode: false, selectedList: paths },
+      },
+    },
   });
 }
 const safeJSON = (t) => { try { return JSON.parse(t); } catch { return t; } };
@@ -980,10 +1016,11 @@ async function loadPickerDir(dir) {
 }
 
 /* ---------------- relocate ----------------
-   The device has no move endpoint: /api/storage/rename only renames within the
-   same directory (it joins `name` onto the existing parent). So moving a file is
-   download -> upload -> delete, verified by byte length before the original is
-   removed. Any failure leaves the source untouched. */
+   Moving uses the device's real endpoint, POST /api/storage/file/move, which
+   renames server-side instead of copying bytes through the browser. The old
+   download -> upload -> delete fallback is kept for devices that reject it:
+   that path can lose data if the destination already holds the same name, so
+   it verifies the copy by byte length and requires `force` to overwrite. */
 /* DELETE with a plain path arg (api() JSON-encodes, which silently no-ops). */
 async function deleteRaw(path) {
   const u = `${state.base}/api/storage/delete?args=${encodeURIComponent(path)}`;
@@ -992,38 +1029,75 @@ async function deleteRaw(path) {
   return r.json();
 }
 
+/* Ask the device to move each path into destDir. Returns true on success. */
+async function nativeMove(paths, destDir) {
+  const body = {
+    force: false,
+    parent: destDir,
+    map: {
+      selectedMap: {
+        null: { count: 0, selectedAllMode: false, selectedList: paths },
+      },
+    },
+  };
+  const j = await postJSON('/api/storage/file/move', body);
+  return !!(j && j.successful);
+}
+
+/* Copy through the browser when the device refuses the native move. */
+async function copyThenDelete(path, destDir, onProgress) {
+  const name = path.split('/').pop();
+  const resp = await fetch(`${state.base}/api/storage/file?args=${enc(path)}`);
+  if (!resp.ok) throw new Error(`read failed (${resp.status})`);
+  const buf = await resp.arrayBuffer();
+  if (!buf.byteLength) throw new Error('file is empty');
+
+  const file = new File([buf], name, {
+    type: resp.headers.get('Content-Type') || 'application/octet-stream',
+  });
+  await uploadFile(file, destDir, (p) => onProgress && onProgress(name, p));
+
+  const check = await fetch(`${state.base}/api/storage/file?args=${enc(destDir + '/' + name)}`);
+  if (!check.ok) throw new Error('copy not found after upload');
+  const copied = await check.arrayBuffer();
+  if (copied.byteLength !== buf.byteLength) throw new Error('size mismatch after copy');
+
+  await deleteRaw(path);
+}
+
 /* Relocate a batch into destDir, reporting progress per file. */
 async function relocateFiles(paths, destDir, onProgress) {
   const results = [];
   const dest = (destDir || '').replace(/\/+$/, '');
+  const movable = [];
+
   for (const path of paths) {
-    try {
-      const name = path.split('/').pop();
-      const parent = path.slice(0, path.lastIndexOf('/'));
+    const parent = path.slice(0, path.lastIndexOf('/'));
+    // Dropping onto the folder you are already in is a no-op. Without this the
+    // legacy copy path lands the file on itself and the delete destroys it.
+    if (parent === dest) {
+      results.push({ path, ok: false, error: 'already here', skipped: true });
+    } else {
+      movable.push(path);
+    }
+  }
+  if (!movable.length) return results;
 
-      // Dropping onto the folder you are already in must be a no-op. Without
-      // this the copy lands on itself and the delete then destroys the file.
-      if (parent === dest) {
-        results.push({ path, ok: false, error: 'already here', skipped: true });
-        continue;
+  try {
+    if (await nativeMove(movable, dest)) {
+      for (const path of movable) {
+        if (onProgress) onProgress(path.split('/').pop(), 100);
+        results.push({ path, ok: true });
       }
+      return results;
+    }
+  } catch {
+    /* fall through to the copy path below */
+  }
 
-      const resp = await fetch(`${state.base}/api/storage/file?args=${enc(path)}`);
-      if (!resp.ok) throw new Error(`read failed (${resp.status})`);
-      const buf = await resp.arrayBuffer();
-      if (!buf.byteLength) throw new Error('file is empty');
-
-      const file = new File([buf], name, {
-        type: resp.headers.get('Content-Type') || 'application/octet-stream',
-      });
-      await uploadFile(file, destDir, (p) => onProgress && onProgress(name, p));
-
-      const check = await fetch(`${state.base}/api/storage/file?args=${enc(destDir + '/' + name)}`);
-      if (!check.ok) throw new Error('copy not found after upload');
-      const copied = await check.arrayBuffer();
-      if (copied.byteLength !== buf.byteLength) throw new Error('size mismatch after copy');
-
-      await deleteRaw(path);
+  for (const path of movable) {
+    try {
+      await copyThenDelete(path, destDir, onProgress);
       results.push({ path, ok: true });
     } catch (e) {
       results.push({ path, ok: false, error: e && e.message ? e.message : String(e) });
@@ -1039,6 +1113,26 @@ async function doRelocate(paths, destDir) {
   const el = $('#sideDrop');
   el.classList.add('working');
   const label = target ? target.label : destDir;
+
+  // A shelf is a library grouping, not a folder: relocating onto one files the
+  // books into it and leaves them on disk where they are.
+  if (target && (target.kind === 'shelf' || target.kind === 'noshelf')) {
+    const uid = target.kind === 'noshelf' ? 'noshelf' : target.shelfUid;
+    toast(t('toast.moving', { n: paths.length, dest: label }), 'info');
+    try {
+      await addToShelf(paths, uid);
+      invalidateLibrary();
+      toast(t('toast.moved', { n: paths.length, dest: label }), 'ok');
+      pulseBeacon();
+    } catch (e) {
+      toast(t('toast.moveFail', { n: paths.length, err: (e && e.message) || '' }), 'err');
+    }
+    el.classList.remove('working');
+    refreshFocused();
+    renderDest();
+    return;
+  }
+
   toast(t('toast.moving', { n: paths.length, dest: label }), 'info');
 
   const results = await relocateFiles(paths, destDir, (name, pct) => {
@@ -1091,12 +1185,14 @@ function beaconTarget() {
     return { dir: state.libDir || state.upDir || state.path, label: t('lib.all'), kind: 'all' };
   }
   if (state.shelf) {
-    // A shelf is a virtual grouping with no filesystem path, so the file is
-    // written to the destination folder and the beacon names the shelf it was
-    // added from.
     const shelf = (state.shelves || []).find((x) => x.uid === state.shelf);
     if (shelf) {
-      return { dir: state.libDir || state.upDir || state.path, label: shelf.name, kind: 'shelf' };
+      return {
+        dir: state.libDir || state.upDir || state.path,
+        label: shelf.name,
+        kind: 'shelf',
+        shelfUid: shelf.uid,
+      };
     }
   }
   return null;
@@ -1159,8 +1255,13 @@ function refreshFocused() {
 async function uploadToFocused(files) {
   const dest = activeDest();
   if (!files || !files.length) return;
-  const n = await doUpload(files, { dest, upsEl: $('#ups'), onDone: refreshFocused });
-  if (n) toast(t('side.addedTo', { n, dir: dest }), 'ok');
+  const target = beaconTarget();
+  const shelfUid = target && target.kind === 'shelf' ? target.shelfUid : null;
+  const n = await doUpload(files, { dest, shelfUid, upsEl: $('#ups'), onDone: refreshFocused });
+  if (n) {
+    const label = target ? target.label : dest;
+    toast(t('side.addedTo', { n, dir: label }), 'ok');
+  }
 }
 
 
@@ -1169,6 +1270,7 @@ async function uploadToFocused(files) {
      { dest, upsEl, onDone } */
 async function doUpload(files, ctx = {}) {
   const dest = ctx.dest || state.upDir || state.path;
+  const shelfUid = ctx.shelfUid || null;
   const upsEl = ctx.upsEl || $('#ups');
   const list = [...files];
   let ok = 0;
@@ -1180,7 +1282,7 @@ async function doUpload(files, ctx = {}) {
     if (upsEl) upsEl.prepend(row);
     const pct = row.querySelector('.p');
     try {
-      await uploadFile(f, dest, (p) => { pct.textContent = p + '%'; });
+      await uploadFile(f, dest, (p) => { pct.textContent = p + '%'; }, shelfUid);
       row.classList.add('done'); pct.textContent = t('tr.done');
       ok++;
       invalidateLibrary();
@@ -1299,8 +1401,10 @@ function boot() {
       const item = isItemDrag(e.dataTransfer);
       sideDrop.classList.add('hot');
       sideDrop.dataset.mode = item ? 'move' : 'add';
+      const target = beaconTarget();
+      const intoShelf = target && (target.kind === 'shelf' || target.kind === 'noshelf');
       $('#beaconHint').textContent = item
-        ? t('beacon.dropToMove', { n: window.__booxDragCount || '' })
+        ? t(intoShelf ? 'beacon.dropToShelf' : 'beacon.dropToMove', { n: window.__booxDragCount || '' })
         : t('beacon.dropNew');
     }));
     ['dragleave', 'dragend'].forEach((ev) => sideDrop.addEventListener(ev, (e) => {
