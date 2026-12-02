@@ -216,7 +216,10 @@ const getMediaList = (mediaType, size = 500) =>
   api('/api/media/list', { args: { mediaType, sortBy: 'CreationTime', page: 0, size }, cache: true });
 /* Library metadata is slow on the device (~1.6 s for the tree alone), so these
    are cached and served stale-while-revalidate. */
-const getLibraryTree = () => api('/api/library/tree', { cache: true });
+/* The device caches the tree server-side, so a freshly created shelf is missing
+   until a refresh is requested. `force` bypasses both the device cache and ours. */
+const getLibraryTree = (force = false) =>
+  api('/api/library/tree', force ? { args: { refresh: true } } : { cache: true });
 /* Books are paged with limit/offset (NOT page/size), and a shelf is selected
    with libraryUniqueId = the shelf's library.idString. Passing page/size works
    but silently ignores shelf filtering and always returns the same 19 books. */
@@ -338,9 +341,12 @@ async function loadOverview() {
       $('#ovMediaMeta').textContent = media.filter(m => m.count).map(m => `${mediaLabel(m.name)} ${m.count}`).join(' · ');
     }
     if (tree) {
-      const books = tree.children.reduce((a, c) => a + (c.bookCount || 0), 0);
+      // Count the whole tree: a parent shelf does not include its children's
+      // books, and the bulk of a large library usually lives in nested shelves.
+      const flat = flattenShelves(tree);
+      const books = flat.reduce((a, c) => a + (c.bookCount || 0), 0);
       $('#ovBooks').textContent = books.toLocaleString();
-      $('#ovShelves').textContent = t('ov.shelves', { n: tree.children.length });
+      $('#ovShelves').textContent = t('ov.shelves', { n: flat.length });
       $('#libBadge').textContent = books;
     }
     if (root) {
@@ -693,23 +699,75 @@ async function loadFolderBooks(dir) {
   }
 }
 
-async function loadLibrary() {
-  const shelves = $('#shelves'), grid = $('#books');
-  grid.innerHTML = '<div class="skel"></div><div class="skel"></div>';
-  shelves.innerHTML = '';
-  try {
-    const tree = await getLibraryTree();
-    state.shelves = tree.children
-      .map((c) => ({
-        name: c.library?.name || 'Untitled',
+/* Flatten the device's shelf tree. The tree is up to 5 levels deep and a parent
+   does NOT include its children's books, so every node has to become a chip or
+   its books are unreachable. `parent` is kept so nesting can be shown. */
+function flattenShelves(node, parent = null, out = []) {
+  (node.children || []).forEach((c) => {
+    const L = c.library || {};
+    const uid = L.idString || null;
+    if (uid) {
+      out.push({
+        name: L.name || 'Untitled',
         bookCount: c.bookCount || 0,
-        uid: c.library?.idString || null,
-        cover: c.library?.coverPath || '',
-      }))
-      .filter((s) => s.bookCount > 0)
-      .sort((a, b) => b.bookCount - a.bookCount);
-    const total = state.shelves.reduce((a, c) => a + c.bookCount, 0);
-    const chips = [{ name: t('lib.all'), bookCount: total, uid: 'all' }].concat(state.shelves);
+        uid,
+        parent,
+        depth: parent ? (out.find((s) => s.uid === parent)?.depth ?? 0) + 1 : 0,
+        hasKids: !!(c.children && c.children.length),
+        cover: L.coverPath || '',
+      });
+    }
+    flattenShelves(c, uid, out);
+  });
+  return out;
+}
+
+/* Build the chip strip from state.shelves plus the pseudo shelves. Kept separate
+   from loadLibrary so a newly created shelf can appear without re-fetching. */
+function renderShelves() {
+  const el = $('#shelves');
+  if (!el) return;
+  el.innerHTML = '';
+  const total = state.shelves.reduce((a, c) => a + c.bookCount, 0);
+  const chips = [{ name: t('lib.all'), bookCount: total, uid: 'all', depth: 0 }].concat(state.shelves);
+  if (state.unshelved && state.unshelved.length) {
+    chips.push({ name: t('lib.noShelf'), bookCount: state.unshelved.length, uid: 'noshelf', depth: 0 });
+  }
+  chips.push({
+    name: t('lib.browseFolder'),
+    bookCount: state.folderBooks ? state.folderBooks.length : 0,
+    uid: 'folder',
+    depth: 0,
+  });
+  chips.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (c.uid === state.shelf ? ' on' : '');
+    b.dataset.uid = c.uid;
+    if (c.depth) {
+      b.classList.add('nested');
+      b.style.setProperty('--depth', c.depth);
+    }
+    if (c.hasKids) b.classList.add('hasKids');
+    b.innerHTML = `${escapeHTML(c.name)} <em>${c.bookCount ?? 0}</em>`;
+    b.onclick = () => focusShelf(c.uid);
+    // Right-click any shelf to add a sub-shelf; the header button adds a
+    // top-level one, and the breadcrumb adds a child of the focused shelf.
+    b.oncontextmenu = (e) => {
+      e.preventDefault();
+      if (c.uid !== 'all' && c.uid !== 'noshelf' && c.uid !== 'folder') openShelfDialog(c.uid);
+    };
+    el.appendChild(b);
+  });
+}
+
+async function loadLibrary(force = false) {
+  const grid = $('#books');
+  grid.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  try {
+    const tree = await getLibraryTree(force);
+    state.shelfTree = tree;
+    state.shelves = flattenShelves(tree);
+
     // Books that belong to NO shelf. The aggregate query (libraryUniqueId:null)
     // returns exactly that set — it is not "all books" paginated, it is the
     // un-shelved remainder, which is why it caps at 19 regardless of `limit`.
@@ -720,38 +778,157 @@ async function loadLibrary() {
 
     // The device only indexes Books/ and Push/ into its library. Anything saved
     // elsewhere (e.g. a Transfer into /storage/emulated/0 root) never appears in
-    // a shelf, so offer a direct folder browser for those.
-    if (state.unshelved && state.unshelved.length) {
-      chips.push({ name: t('lib.noShelf'), bookCount: state.unshelved.length, uid: 'noshelf' });
-    }
-    chips.push({
-      name: t('lib.browseFolder'),
-      bookCount: state.folderBooks ? state.folderBooks.length : 0,
-      uid: 'folder',
-    });
-    chips.forEach((c) => {
-      const b = document.createElement('button');
-      b.className = 'chip' + (c.uid === state.shelf ? ' on' : '');
-      b.innerHTML = `${escapeHTML(c.name)} <em>${c.bookCount ?? 0}</em>`;
-      b.onclick = () => {
-        state.shelf = c.uid;
-        $$('.chip', shelves).forEach((x) => x.classList.toggle('on', x === b));
-        if (c.uid === 'folder') {
-          openPicker(state.folderPath || '/storage/emulated/0', (dir) => {
-            state.folderPath = dir;
-            loadFolderBooks(dir);
-          });
-          return;
-        }
-        loadShelf();
-        renderDest();
-      };
-      shelves.appendChild(b);
-    });
+    // a shelf, so offer a direct folder browser for those, which renderShelves
+    // adds alongside the real shelves.
+    renderShelves();
+    renderCrumb();
     await loadShelf();
   } catch (e) {
     grid.innerHTML = emptyBox(t('lib.loadFail'));
   }
+}
+
+/* Focus a shelf chip (or one of the pseudo shelves). */
+function focusShelf(uid, { keepScroll = false } = {}) {
+  state.shelf = uid;
+  $$('#shelves .chip').forEach((x) => x.classList.toggle('on', x.dataset.uid === uid));
+  const active = $('#shelves .chip.on');
+  if (active && !keepScroll) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  renderCrumb();
+  if (uid === 'folder') {
+    openPicker(state.folderPath || '/storage/emulated/0', (dir) => {
+      state.folderPath = dir;
+      loadFolderBooks(dir);
+    });
+    return;
+  }
+  loadShelf();
+  renderDest();
+}
+
+/* Breadcrumb for the focused shelf, with a "new subshelf" shortcut. */
+function renderCrumb() {
+  const el = $('#libCrumb');
+  if (!el) return;
+  el.innerHTML = '';
+  if (state.view !== 'library') return;
+  const shelf = (state.shelves || []).find((s) => s.uid === state.shelf);
+  if (!shelf) {
+    el.innerHTML = `<span class="crumb-root">${escapeHTML(t('lib.all'))}</span>`;
+    return;
+  }
+  const chain = [];
+  let cur = shelf;
+  while (cur) {
+    chain.unshift(cur);
+    cur = cur.parent ? (state.shelves || []).find((s) => s.uid === cur.parent) : null;
+  }
+  chain.forEach((c, i) => {
+    if (i) el.appendChild(Object.assign(document.createElement('span'), { className: 'crumb-sep', textContent: '›' }));
+    const b = document.createElement('button');
+    b.className = 'crumb';
+    b.textContent = c.name;
+    b.onclick = () => focusShelf(c.uid);
+    el.appendChild(b);
+  });
+  const sep = Object.assign(document.createElement('span'), { className: 'crumb-sep', textContent: '›' });
+  el.appendChild(sep);
+  const add = document.createElement('button');
+  add.className = 'crumb crumb-add';
+  add.textContent = '+ ' + t('lib.subShelf');
+  add.onclick = () => openShelfDialog(shelf.uid);
+  el.appendChild(add);
+
+  const del = document.createElement('button');
+  del.className = 'crumb crumb-del';
+  del.title = t('lib.deleteShelf');
+  del.textContent = t('lib.deleteShelf');
+  del.onclick = () => removeShelf(shelf);
+  el.appendChild(del);
+}
+
+/* Confirm, then delete the focused shelf and fall back to "All books". */
+async function removeShelf(shelf) {
+  const msg = shelf.bookCount
+    ? t('lib.deleteConfirmBooks', { name: shelf.name, n: shelf.bookCount })
+    : t('lib.deleteConfirm', { name: shelf.name });
+  if (!window.confirm(msg)) return;
+  try {
+    await deleteShelf(shelf.uid);
+    toast(t('lib.deleted', { name: shelf.name }), 'ok');
+    state.shelves = (state.shelves || []).filter((s) => s.uid !== shelf.uid);
+    // Anything that pointed at the removed shelf falls back to the full list.
+    state.shelves.forEach((s) => {
+      if (s.parent === shelf.uid) s.parent = shelf.parent || null;
+    });
+    renderShelves();
+    focusShelf('all', { keepScroll: true });
+    loadLibrary(true).catch(() => {});
+  } catch (e) {
+    toast(t('lib.deleteFail', { err: (e && e.message) || '' }), 'err');
+  }
+}
+
+/* ---------------- new shelf ---------------- */
+let shelfParentUid = null;
+
+function openShelfDialog(parentUid) {
+  if (state.view !== 'library') return;
+  shelfParentUid = parentUid || null;
+  const parent = shelfParentUid
+    ? (state.shelves || []).find((s) => s.uid === shelfParentUid)
+    : null;
+  // The device has no root shelf; omit `parent` to create at the top level.
+  $('#shelfParent').value = shelfParentUid || '';
+  $('#shelfWhere').textContent = parent ? parent.name : t('lib.topLevel');
+  const input = $('#shelfName');
+  input.value = '';
+  $('#shelfDlg').hidden = false;
+  setTimeout(() => input.focus(), 30);
+}
+
+function closeShelfDialog() {
+  const el = $('#shelfDlg');
+  if (el) el.hidden = true;
+  shelfParentUid = null;
+}
+
+/* Create a shelf (nested when a parent is set) and focus it. */
+async function createShelf(name, parentUid) {
+  const body = { name };
+  if (parentUid) body.parent = parentUid;
+  const r = await postJSON('/api/library', body);
+  const d = (r && r.data) || {};
+  if (!d.idString) throw new Error((r && r.message) || 'create failed');
+  invalidateLibrary();
+  return d.idString;
+}
+
+/* Delete a shelf. The device deserialises the body into a `Library` object, so
+   it has to receive the shelf's own record — a bare `{idString}` is accepted
+   with successful:true but silently does nothing. Sending only `idString` also
+   makes the server append "-1" to the name, which is why this passes the whole
+   record back. Books inside are not deleted; they fall back to "No shelf". */
+async function deleteShelf(uid) {
+  const tree = await getLibraryTree(true);
+  const flat = flattenShelves(tree);
+  const shelf = flat.find((s) => s.uid === uid);
+  if (!shelf) throw new Error('shelf not found');
+  const node = findShelfNode(tree, uid);
+  const lib = (node && node.library) || { idString: uid, name: shelf.name };
+  const r = await postJSON('/api/library/delete', lib);
+  if (!r || r.successful === false) throw new Error((r && r.message) || 'delete failed');
+  invalidateLibrary();
+  return true;
+}
+
+function findShelfNode(node, uid) {
+  for (const c of node.children || []) {
+    if (c.library && c.library.idString === uid) return c;
+    const hit = findShelfNode(c, uid);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /* The API's `limit` is a SHARED budget across the 39 shelves AND the books, and
@@ -779,6 +956,8 @@ function paintFromCache() {
   });
   if (!lists.some(Boolean)) return false;
   if (state.shelf === 'all') {
+    // Always paint from cache — even a partial set beats a blank grid, and the
+    // network pass below replaces it with the complete union.
     const seen = new Set();
     const books = [];
     lists.forEach((hit) => {
@@ -788,7 +967,6 @@ function paintFromCache() {
         if (k && !seen.has(k)) { seen.add(k); books.push(b); }
       });
     });
-    if (!books.length) return false;
     books.sort((a, b) => (b.metadata?.createdAt || '').localeCompare(a.metadata?.createdAt || ''));
     state.books = books;
     state.libTotal = books.length;
@@ -808,6 +986,19 @@ function paintFromCache() {
   return true;
 }
 
+/* Run `fn` over `items` with at most `limit` in flight. The device's HTTP
+   server serialises work, so a wide fan-out is slower than a small pool. */
+async function pMap(items, limit, fn) {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) {
+      const item = items[i++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
 async function loadShelf() {
   const grid = $('#books');
   // Paint cached results instantly so the view never blocks on the device.
@@ -817,20 +1008,40 @@ async function loadShelf() {
   }
   try {
     if (state.shelf === 'all') {
-      const results = await Promise.all(
-        state.shelves.map((s) =>
-          getLibrary(s.uid, 0, SHELF_LIMIT).catch(() => ({ visibleBookList: [] })))
-      );
+      // A parent shelf does not return its children's books, so the union has to
+      // be gathered from every node in the tree — up to ~114 of them. Firing all
+      // of those at once stalls the device's single-threaded HTTP server, so run
+      // a small pool and paint as batches land. Top-level shelves go first: they
+      // are the ones the device indexes by default, so the grid fills fast.
       const seen = new Set();
-      state.books = [];
-      results.forEach((r) => {
-        (r.visibleBookList || r.data?.visibleBookList || []).forEach((b) => {
-          const key = b.metadata?._id || b.name;
-          if (key && !seen.has(key)) { seen.add(key); state.books.push(b); }
+      const books = [];
+      const paint = () => {
+        books.sort((a, b) => (b.metadata?.createdAt || '').localeCompare(a.metadata?.createdAt || ''));
+        state.books = books.slice();
+        state.libTotal = books.length;
+        renderBooks();
+      };
+      const firstTier = state.shelves.filter((s) => !s.depth);
+      const rest = state.shelves.filter((s) => s.depth);
+      let done = 0;
+      const runTier = async (list) => {
+        await pMap(list, 5, async (s) => {
+          if (state.shelf !== 'all') return;
+          try {
+            const r = await getLibrary(s.uid, 0, SHELF_LIMIT);
+            (r.visibleBookList || r.data?.visibleBookList || []).forEach((b) => {
+              const key = b.metadata?._id || b.name;
+              if (key && !seen.has(key)) { seen.add(key); books.push(b); }
+            });
+          } catch { /* a single shelf failing must not sink the view */ }
+          done++;
+          if (done % 8 === 0) paint();
         });
-      });
-      state.books.sort((a, b) => (b.metadata?.createdAt || '').localeCompare(a.metadata?.createdAt || ''));
-      state.libTotal = state.books.length;
+        paint();
+      };
+      await runTier(firstTier);
+      if (state.shelf === 'all') await runTier(rest);
+      if (state.shelf === 'all') paint();
     } else if (state.shelf === 'noshelf') {
       state.books = state.unshelved || [];
       state.libTotal = state.books.length;
@@ -1324,6 +1535,12 @@ function boot() {
     const lbl = $('#langLabel');
     if (lbl) lbl.textContent = t('lang.toggle');
     if (state.books.length) renderBooks();
+    // Shelf chips carry translated labels for the pseudo shelves ("All books",
+    // "No shelf", "Browse folder…"), so they need rebuilding on a language swap.
+    if (state.view === 'library' && state.shelves && state.shelves.length) {
+      renderShelves();
+      renderCrumb();
+    }
   });
 
   $('#fileSearch').oninput = () => loadFiles();
@@ -1383,7 +1600,61 @@ function boot() {
   document.addEventListener('keydown', (e) => {
     const el = $('#picker');
     if (el && !el.hidden && e.key === 'Escape') { e.stopPropagation(); closePicker(); }
+    const sd = $('#shelfDlg');
+    if (sd && !sd.hidden && e.key === 'Escape') { e.stopPropagation(); closeShelfDialog(); }
   }, true);
+
+  // ---- new shelf ----
+  const newShelfBtn = $('#btnNewShelf');
+  if (newShelfBtn) newShelfBtn.onclick = () => openShelfDialog(null);
+  const sdClose = $('#shelfDlgClose');
+  if (sdClose) sdClose.onclick = closeShelfDialog;
+  const sdCancel = $('#shelfDlgCancel');
+  if (sdCancel) sdCancel.onclick = closeShelfDialog;
+  const sdBox = $('#shelfDlg');
+  if (sdBox) sdBox.onclick = (e) => { if (e.target === sdBox) closeShelfDialog(); };
+  const sdCreate = $('#shelfDlgCreate');
+  const submitShelf = async () => {
+    const input = $('#shelfName');
+    const name = (input.value || '').trim();
+    if (!name) { input.focus(); return; }
+    if (sdCreate) sdCreate.disabled = true;
+    try {
+      const uid = await createShelf(name, shelfParentUid);
+      const parentUid = shelfParentUid;
+      closeShelfDialog();
+      toast(t('lib.created', { name }), 'ok');
+
+      // Insert the shelf locally so it appears at once, then reconcile with the
+      // device in the background — a full tree refresh takes ~2 s.
+      const parentShelf = parentUid
+        ? (state.shelves || []).find((x) => x.uid === parentUid)
+        : null;
+      state.shelves.push({
+        name,
+        bookCount: 0,
+        uid,
+        parent: parentUid || null,
+        depth: parentShelf ? (parentShelf.depth ?? 0) + 1 : 0,
+        hasKids: false,
+        cover: '',
+      });
+      if (parentShelf) parentShelf.hasKids = true;
+      renderShelves();
+      focusShelf(uid, { keepScroll: true });
+      loadLibrary(true).catch(() => {});
+    } catch (e) {
+      toast(t('lib.createFail', { err: (e && e.message) || '' }), 'err');
+    } finally {
+      if (sdCreate) sdCreate.disabled = false;
+    }
+  };
+  if (sdCreate) sdCreate.onclick = submitShelf;
+  const sdName = $('#shelfName');
+  if (sdName) sdName.onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitShelf(); }
+  };
+
   $('#upFilename').onchange = (e) => { doUpload(e.target.files); e.target.value = ''; };
 
   // ---- sidebar drop target ----

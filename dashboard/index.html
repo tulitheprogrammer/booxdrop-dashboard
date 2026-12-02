@@ -152,6 +152,13 @@
     <!-- LIBRARY -->
     <section class="view" id="v-library">
       <div class="panel">
+        <div class="lib-head">
+          <div class="lib-crumb" id="libCrumb"></div>
+          <button class="btn" id="btnNewShelf">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span data-i18n="lib.newShelf">New shelf</span>
+          </button>
+        </div>
         <div class="chips" id="shelves"></div>
         <div class="books" id="books">
           <div class="skel"></div><div class="skel"></div>
@@ -209,6 +216,31 @@
       <div class="picker-f">
         <button class="btn" id="pickerUp" data-i18n="pick.up">Up one level</button>
         <button class="btn primary" id="pickerUse" data-i18n="pick.use">Use this folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- new shelf dialog -->
+  <div id="shelfDlg" class="picker" hidden>
+    <div class="picker-box shelf-box" role="dialog" aria-modal="true" aria-labelledby="shelfDlgTitle">
+      <div class="picker-h">
+        <h3 id="shelfDlgTitle" data-i18n="lib.newShelf">New shelf</h3>
+        <button class="picker-x" id="shelfDlgClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="shelf-body">
+        <label for="shelfName" data-i18n="lib.shelfName">Shelf name</label>
+        <input id="shelfName" class="shelf-input" spellcheck="false" autocomplete="off">
+        <input type="hidden" id="shelfParent">
+        <div class="shelf-in">
+          <span data-i18n="lib.createInside">Create inside</span>
+          <b id="shelfWhere"></b>
+        </div>
+      </div>
+      <div class="picker-f">
+        <button class="btn" id="shelfDlgCancel" data-i18n="btn.cancel">Cancel</button>
+        <button class="btn primary" id="shelfDlgCreate" data-i18n="lib.create">Create</button>
       </div>
     </div>
   </div>

@@ -22,7 +22,7 @@ over your local network.
 
 - **Overview** — storage used/free, library size, root file counts, media totals, recently updated files
 - **Files** — breadcrumb navigation, live filtering, size/date columns, download, delete, create folder
-- **Library** — shelf chips with book counts, real cover thumbnails, reading progress, format badges
+- **Library** — the full shelf tree (nested shelves included) with book counts, breadcrumb navigation, create and delete shelves, real cover thumbnails, reading progress, format badges
 - **Media** — category chips (Recent / Documents / Images / Music / Video / Downloads) with thumbnails
 - **Transfer** — drag-and-drop or file picker, per-file progress, uploads to the current folder
 - **Reader** — read PDF and EPUB in-app, with RTL/LTR awareness
@@ -313,12 +313,50 @@ breakage across firmware versions.**
 | `/api/media/list?args={"mediaType":...}` | GET | `page`/`size` work |
 | `/api/library/tree` | GET | shelves, each with `library.idString` and `bookCount` |
 | `/api/library?args={...}` | GET | see the pagination trap below |
+| `/api/library` | POST | `{name, parent}` creates a shelf; `parent` nests it |
+| `/api/library/rename` | POST | `{idString, file, name}` renames one shelf |
+| `/api/library/delete` | POST | **body must be the Library object**, see below |
 | `/api/library/upload` | POST | multipart `dir` + **`parent`** = shelf `idString` |
 | `/api/library/move` | POST | JSON; files existing paths into a shelf |
 | `/api/storage/file/move` | POST | JSON; real server-side move between folders |
 | `/api/storage/check/duplicate` | POST | duplicate check before an upload |
 | `/api/note/*` | GET/POST | notes app tree, create, move, backup, restore |
 | `/api/storage/directory/tree` | GET | full folder tree in one call |
+
+### Shelves
+
+The shelf tree is up to five levels deep, and **a shelf's `bookCount` does not
+include its children's books** — `GET /api/library?args={"libraryUniqueId":<uid>}`
+returns only that shelf's own books plus its direct sub-shelves in
+`visibleLibraryList`. Two consequences:
+
+* Walking only `tree.children` silently hides most of a large library. In the
+  library this README was written against, the top level held 298 books across
+  38 shelves while the whole tree held **1448 unique books across 114 shelves**.
+* "All books" has to be the union over every node, deduplicated by
+  `metadata._id`, or nested shelves are unreachable.
+
+Creating a shelf is `POST /api/library` with `{name}`, plus `parent: <parent
+idString>` to nest it. Omit `parent` entirely for a top-level shelf — the device
+has no root shelf, and `parent: null` is not the same thing.
+
+**Deleting is the trap.** `POST /api/library/delete` deserialises the request
+body straight into a `Library` object, so it needs the shelf's own record:
+
+```jsonc
+// works
+{ "_id": "...", "id": "...", "idString": "...", "name": "...", "parentUniqueId": "...", ... }
+```
+
+Anything less — `{idString}`, `{uniqueId}`, `{args:"<uid>"}`, arrays, tree nodes
+wrapped in `{library:{...}}` — returns `successful: true` and does **nothing**,
+or worse, appends `-1` to the shelf's name. Sending a thin payload repeatedly
+grows the suffix (`היגיון` → `היגיון-1` → `היגיון-1-1-1`), which is how this was
+diagnosed. To recover, `POST /api/library/rename` with the full
+`{idString, file, name}` works, as long as the target name is not already taken
+(the device rejects duplicates with `exist same name bookshelf`).
+
+Books inside a deleted shelf are not deleted; they become unshelved.
 
 ### Gotchas that cost real debugging time
 
