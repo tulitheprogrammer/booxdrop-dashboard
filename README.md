@@ -71,6 +71,68 @@ The device must be on the same network with BooxDrop running. Use `http://`,
 
 ---
 
+## Keeping the device server reachable
+
+If the dashboard suddenly can't connect while the tablet looks fine, the device
+has almost certainly gone to standby. Sleep dozes the app and the embedded Ktor
+server **unbinds its port**, so `:8085` refuses connections even though
+`com.onyx.easytransfer` is still running. This is a power-state problem, not a
+networking one — a static IP or a firewall change will not help.
+
+Confirm it from a shell:
+
+```bash
+adb shell "cat /proc/net/tcp /proc/net/tcp6 | awk 'NR>1 && \$4==\"0A\"' | wc -l"
+# when healthy: 1 (the BooxDrop server on 8085)
+# when asleep:  0 — nothing is listening anywhere on the device
+```
+
+### Prevent it
+
+Keep the tablet awake while it is charging, which is how a dedicated
+dashboard device is normally run:
+
+```bash
+adb shell svc power stayon true
+# sets stay_on_while_plugged_in = 7 (AC | USB | wireless)
+adb shell settings get global stay_on_while_plugged_in
+```
+
+`adb shell svc power stayon usb` narrows it to USB only. Verify the setting
+actually holds by shortening the timeout and watching the screen stay on:
+
+```bash
+adb shell settings put system screen_off_timeout 60000   # 1 min, for the test
+# wait 90 s, then:
+adb shell dumpsys power | grep mWakefulness=             # expect: Awake
+adb shell settings put system screen_off_timeout 600000  # restore 10 min
+```
+
+### Recover it
+
+Wake the device, then reopen BooxDrop so the server re-binds:
+
+```bash
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell monkey -p com.onyx.easytransfer -c android.intent.category.LAUNCHER 1
+```
+
+Or just tap **BooxDrop** on the tablet. Either way the server comes back on the
+same address.
+
+### Limits worth knowing
+
+- An **explicit** power-button press still dozes the device and drops the
+  server. No setting overrides deliberate sleep — `stay_on_while_plugged_in`
+  only covers the idle timeout.
+- Stay-awake only holds **while plugged in**. On battery the tablet sleeps again.
+- The recovery commands depend on ADB reaching the device. Over **USB** that
+  works even while it sleeps; over **ADB-over-Wi-Fi** it does not, which is
+  exactly when you would need it. Keep the cable if you want the recovery path
+  to stay reliable.
+
+---
+
 ## Languages
 
 The UI ships in **English** and **Hebrew**. The globe button in the header
