@@ -301,7 +301,39 @@ async function addToShelf(paths, shelfUid) {
 const safeJSON = (t) => { try { return JSON.parse(t); } catch { return t; } };
 
 /* ---------------- views ---------------- */
+/* Library is the everyday view; Overview, Files, Media and Transfer expose raw
+   device operations, so they stay behind the Advanced toggle to avoid a stray
+   click moving or deleting something on the tablet. */
+const BASIC_VIEWS = ['library'];
+
+function isAdvanced() {
+  return localStorage.getItem('boox.advanced') === '1';
+}
+
+function applyAdvanced() {
+  const adv = isAdvanced();
+  document.body.classList.toggle('basic', !adv);
+  $$('.nav button').forEach((b) => {
+    if (BASIC_VIEWS.includes(b.dataset.view)) return;
+    b.hidden = !adv;
+  });
+  const btn = $('#btnAdvanced');
+  if (btn) {
+    btn.classList.toggle('on', adv);
+    btn.setAttribute('aria-pressed', adv ? 'true' : 'false');
+    btn.title = adv ? t('btn.advancedOn') : t('btn.advancedOff');
+  }
+  // Leaving advanced mode while on a hidden view falls back to the library.
+  if (!adv && !BASIC_VIEWS.includes(state.view)) showView('library');
+}
+
+function setAdvanced(adv) {
+  localStorage.setItem('boox.advanced', adv ? '1' : '0');
+  applyAdvanced();
+}
+
 function showView(v) {
+  if (!isAdvanced() && !BASIC_VIEWS.includes(v)) v = 'library';
   state.view = v;
   $$('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
   $$('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
@@ -867,9 +899,9 @@ function openBranchPop(anchor, uid) {
   branchPop = pop;
 }
 
-async function loadLibrary(force = false) {
+async function loadLibrary(force = false, { refreshBooks = true } = {}) {
   const grid = $('#books');
-  grid.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  if (refreshBooks) grid.innerHTML = '<div class="skel"></div><div class="skel"></div>';
   try {
     const tree = await getLibraryTree(force);
     state.shelfTree = tree;
@@ -889,20 +921,31 @@ async function loadLibrary(force = false) {
     // adds alongside the real shelves.
     renderShelves();
     renderCrumb();
-    await loadShelf();
+    // `refreshBooks: false` is for callers that already painted the right list
+    // (e.g. after a delete) and only need the shelf tree brought up to date.
+    if (refreshBooks) await loadShelf();
   } catch (e) {
     grid.innerHTML = emptyBox(t('lib.loadFail'));
   }
 }
 
 /* Focus a shelf chip (or one of the pseudo shelves). */
-function focusShelf(uid, { keepScroll = false } = {}) {
+/* Move the focus without fetching. The caller decides when books load, so a
+   sequence like "delete a shelf, then reload the library" fetches once instead
+   of once per step. */
+function setFocusedShelf(uid, { keepScroll = false } = {}) {
   closeBranchPop();
   state.shelf = uid;
   $$('#shelves .chip').forEach((x) => x.classList.toggle('on', x.dataset.uid === uid));
   const active = $('#shelves .chip.on');
   if (active && !keepScroll) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   renderCrumb();
+  renderDest();
+}
+
+function focusShelf(uid, { keepScroll = false, load = true } = {}) {
+  setFocusedShelf(uid, { keepScroll });
+  if (!load) return;
   if (uid === 'folder') {
     openPicker(state.folderPath || '/storage/emulated/0', (dir) => {
       state.folderPath = dir;
@@ -911,7 +954,6 @@ function focusShelf(uid, { keepScroll = false } = {}) {
     return;
   }
   loadShelf();
-  renderDest();
 }
 
 /* Breadcrumb for the focused shelf, with a "new subshelf" shortcut. */
@@ -955,6 +997,25 @@ function renderCrumb() {
   el.appendChild(del);
 }
 
+/* The chip strip order, as the user sees it: pseudo shelves removed. Returns
+   the shelf after `uid`, else the one before it, else 'all'. */
+function neighbourShelfUid(uid) {
+  // renderShelves paints roots in state.shelves order, so that order is the
+  // strip the user actually sees.
+  const order = ['all']
+    .concat((state.shelves || []).filter((s) => !s.parent).map((s) => s.uid))
+    .concat(['noshelf', 'folder']);
+  const idx = order.indexOf(uid);
+  if (idx === -1) return 'all';
+  for (let i = idx + 1; i < order.length; i++) {
+    if (order[i] !== uid) return order[i];
+  }
+  for (let i = idx - 1; i >= 0; i--) {
+    if (order[i] !== uid) return order[i];
+  }
+  return 'all';
+}
+
 /* Explain exactly what deleting does before doing it. Books are never deleted:
    the device only drops the shelf record, so anything filed in it becomes
    unshelved and stays reachable from "No shelf". Sub-shelves are emptied of
@@ -993,17 +1054,23 @@ async function confirmDeleteShelf() {
   const go = $('#delDlgGo');
   if (go) go.disabled = true;
   try {
+    // Decide the fallback before the shelf disappears: the strip is ordered, so
+    // land on the next shelf, else the previous one, else "All books".
+    const fallback = neighbourShelfUid(shelf.uid);
+
     await deleteShelf(shelf.uid);
     closeDelDialog();
     toast(t('lib.deleted', { name: shelf.name }), 'ok');
-    // Reconcile locally first so the strip updates even if the refresh is slow,
-    // promoting any sub-shelves to the top level.
+
+    // Reconcile locally so the strip updates even if the refresh is slow, and
+    // promote any sub-shelves rather than orphaning them.
     const gone = new Set([shelf.uid]);
     (state.shelves || []).filter((x) => x.parent === shelf.uid)
       .forEach((x) => { x.parent = shelf.parent || null; });
     state.shelves = (state.shelves || []).filter((x) => !gone.has(x.uid));
     renderShelves();
-    focusShelf('all', { keepScroll: true });
+    // Focus only; loading is left to the single refresh below.
+    focusShelf(fallback, { keepScroll: true, load: false });
     loadLibrary(true).catch(() => {});
   } catch (e) {
     toast(t('lib.deleteFail', { err: (e && e.message) || '' }), 'err');
@@ -1148,8 +1215,34 @@ async function pMap(items, limit, fn) {
    from "All books" while its ~114 requests were still in flight left the new
    shelf showing either the wrong books or the failure box. */
 let loadGen = 0;
+let loadInFlight = null;
+let loadQueued = null;
 
-async function loadShelf() {
+/* Only one shelf fetch runs at a time. If something asks while a load is still
+   going, the request is remembered and re-run once, after the current load
+   finishes — without this, the "render, then refresh" sequence after a delete
+   started two full passes over the grid. */
+function loadShelf() {
+  if (loadInFlight) {
+    loadQueued = true;
+    return loadInFlight;
+  }
+  const run = (async () => {
+    try {
+      await loadShelfOnce();
+    } finally {
+      loadInFlight = null;
+      if (loadQueued) {
+        loadQueued = null;
+        loadShelf();
+      }
+    }
+  })();
+  loadInFlight = run;
+  return run;
+}
+
+async function loadShelfOnce() {
   const grid = $('#books');
   const gen = ++loadGen;
   const stale = () => gen !== loadGen;
@@ -1165,15 +1258,45 @@ async function loadShelf() {
       // be gathered from every node in the tree — up to ~114 of them. Firing all
       // of those at once stalls the device's single-threaded HTTP server, so run
       // a small pool and paint as batches land.
+      // Seed from the cached cards already on screen so they are not rebuilt.
+      // paintFromCache painted them before this network pass started. Keyed by
+      // book id, not object identity: the network returns fresh objects for the
+      // same books, so an identity Set re-appended all 1448 of them.
+      const bookKey = (b) => b.metadata?._id || b.name;
+      const cachedBooks = state.shelf === 'all' ? (state.books || []).slice() : [];
       const seen = new Set();
-      const books = [];
+      const books = cachedBooks.slice();
+      const shown = new Set();
+      cachedBooks.forEach((b) => {
+        const k = bookKey(b);
+        if (!k) return;
+        seen.add(k);
+        shown.add(k);
+      });
+      let cleared = true;
       let done = 0;
+      // Append only what is new since the last batch. Re-rendering the whole
+      // grid here caused a visible redraw on every batch — 114 shelves meant 14
+      // full repaints per "All books" refresh.
       const paint = () => {
         if (stale()) return;
-        books.sort((a, b) => (b.metadata?.createdAt || '').localeCompare(a.metadata?.createdAt || ''));
+        const fresh = books.filter((b) => {
+          const k = bookKey(b);
+          return k && !shown.has(k);
+        });
+        if (!fresh.length) return;
+        if (!cleared) {
+          // No cache was painted (nothing else on screen): drop the skeletons.
+          const g = $('#books');
+          if (g && !g.querySelector('.book')) g.innerHTML = '';
+          cleared = true;
+        }
+        fresh.forEach((b) => shown.add(bookKey(b)));
         state.books = books.slice();
         state.libTotal = books.length;
-        renderBooks();
+        // Keep each batch readable in the order the rest of the app uses.
+        fresh.sort((a, b) => (b.metadata?.createdAt || '').localeCompare(a.metadata?.createdAt || ''));
+        appendBooks(fresh);
       };
       // Top-level shelves go first: they hold most books and the device indexes
       // them by default, so the grid fills fast. Nested ones stream in after.
@@ -1212,7 +1335,10 @@ async function loadShelf() {
       state.libTotal = r.bookCount ?? state.books.length;
     }
     if (stale()) return;
-    renderBooks();
+    // The "all" branch has already appended every batch; rendering again would
+    // wipe and rebuild all ~1448 cards for no gain. Every other branch just
+    // replaced state.books wholesale and does need the render.
+    if (state.shelf !== 'all') renderBooks();
   } catch {
     // An abandoned load must not stamp an error over the shelf now on screen.
     if (stale()) return;
@@ -1231,11 +1357,10 @@ function coverFor(b) {
   return null;
 }
 
-function renderBooks() {
-  const grid = $('#books');
-  grid.innerHTML = '';
-  if (!state.books.length) { grid.innerHTML = emptyBox(t('lib.empty')); return; }
-  state.books.forEach((b) => {
+/* Build one card. Pulled out of renderBooks so the "All books" view can append
+   results as shelves arrive instead of rebuilding the whole grid each batch. */
+function makeBookCard(b) {
+  {
     const name = b.name || b.metadata?._id?.split('/').pop() || 'Untitled';
     const clean = name.replace(/\.(pdf|epub|mobi|azw3?|fb2|djvu|cbz|cbr)$/i, '');
     const author = (b.metadata?.authorList || []).join(', ');
@@ -1274,8 +1399,28 @@ function renderBooks() {
         window.__booxDragCount = '';
       });
     }
-    grid.appendChild(el);
-  });
+    return el;
+  }
+}
+
+/* Append cards without touching the ones already on screen. */
+function appendBooks(list) {
+  const grid = $('#books');
+  if (!grid || !list.length) return;
+  // Drop the placeholder/skeleton, but never wipe real cards.
+  if (!grid.querySelector('.book')) grid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  list.forEach((b) => frag.appendChild(makeBookCard(b)));
+  grid.appendChild(frag);
+}
+
+function renderBooks() {
+  const grid = $('#books');
+  grid.innerHTML = '';
+  if (!state.books.length) { grid.innerHTML = emptyBox(t('lib.empty')); return; }
+  const frag = document.createDocumentFragment();
+  state.books.forEach((b) => frag.appendChild(makeBookCard(b)));
+  grid.appendChild(frag);
 }
 
 /* Media categories come from the device in English; translate for display. */
@@ -1705,7 +1850,12 @@ function boot() {
     // setConn was called with a translated label, so re-run the health check to
     // repaint it in the new language instead of leaving the old text.
     ping().catch(() => setConn(false));
+    applyAdvanced();
   });
+
+  const advBtn = $('#btnAdvanced');
+  if (advBtn) advBtn.onclick = () => setAdvanced(!isAdvanced());
+  applyAdvanced();
 
   $('#fileSearch').oninput = () => loadFiles();
   $('#btnNewFolder').onclick = async () => {
@@ -1825,7 +1975,8 @@ function boot() {
       });
       if (parentShelf) parentShelf.hasKids = true;
       renderShelves();
-      focusShelf(uid, { keepScroll: true });
+      // Focus only, then let the single refresh below paint the (empty) grid.
+      focusShelf(uid, { keepScroll: true, load: false });
       loadLibrary(true).catch(() => {});
     } catch (e) {
       toast(t('lib.createFail', { err: (e && e.message) || '' }), 'err');

@@ -223,6 +223,15 @@ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:680}
 .btn.danger:hover{background:rgba(255,107,129,.26);border-color:rgba(255,107,129,.65)}
 .btn.danger:disabled{opacity:.5;cursor:default}
 
+/* advanced-mode toggle, sits above Clear cache and reads as a quiet switch */
+.adv-btn{opacity:.72}
+.adv-btn:hover{opacity:1}
+.adv-btn.on{color:var(--accent);background:rgba(110,231,255,.1);
+  border-color:rgba(110,231,255,.32);opacity:1}
+.adv-btn.on svg{color:var(--accent)}
+/* hide the advanced nav entries with a transition rather than a jump */
+body.basic .nav button[hidden]{display:none}
+
 /* new shelf dialog */
 .shelf-box{width:min(430px,100%)}
 .shelf-body{padding:16px;display:flex;flex-direction:column;gap:9px}
