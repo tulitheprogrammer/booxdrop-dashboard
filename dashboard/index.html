@@ -57,6 +57,23 @@
       </button>
     </div>
 
+    <!-- shelf actions for the focused shelf, mirroring the library header -->
+    <div class="side-shelf" id="sideShelf" hidden>
+      <div class="side-shelf-label" data-i18n="lib.shelfActions">Shelf</div>
+      <b class="side-shelf-name" id="sideShelfName"></b>
+      <div class="side-shelf-acts">
+        <button id="btnSideNewShelf" class="side-act" title="New shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="btnSideSubShelf" class="side-act" title="Sub-shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h6a2 2 0 0 1 2 2v12a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 9h-4a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H20z"/><path d="M17 5v4M15 7h4"/></svg>
+        </button>
+        <button id="btnSideDelShelf" class="side-act danger" title="Delete shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/></svg>
+        </button>
+      </div>
+    </div>
+
     <div class="side-foot">
       <div class="conn"><span class="dot" id="dot"></span><span id="connTxt" data-i18n="conn.not">Not connected</span></div>
       <button id="btnAdvanced" class="cache-btn adv-btn" title="Show the other views">

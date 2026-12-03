@@ -624,3 +624,22 @@ body.basic .nav button[hidden]{display:none}
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;
   max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .beacon-folder:empty{display:none}
+
+/* shelf actions in the sidebar, mirroring the library header */
+.side-shelf{margin:0 0 10px;padding:11px 12px 12px;border-radius:11px;
+  background:var(--panel);border:1px solid var(--stroke)}
+.side-shelf-label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--faint);margin-bottom:5px}
+.side-shelf-name{display:block;font-size:12.5px;font-weight:650;color:var(--text);
+  margin-bottom:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-shelf-acts{display:flex;gap:6px}
+.side-act{flex:1;display:flex;align-items:center;justify-content:center;
+  height:30px;border-radius:8px;cursor:pointer;
+  background:var(--panel-2);border:1px solid var(--stroke);color:var(--dim);
+  transition:.14s}
+.side-act svg{width:15px;height:15px}
+.side-act:hover:not(:disabled){background:rgba(110,231,255,.13);color:var(--accent);
+  border-color:rgba(110,231,255,.32)}
+.side-act.danger:hover:not(:disabled){background:rgba(255,107,129,.14);color:#ff9aa8;
+  border-color:rgba(255,107,129,.4)}
+.side-act:disabled{opacity:.34;cursor:not-allowed}

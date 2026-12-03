@@ -321,6 +321,9 @@ function applyAdvanced() {
   if (btn) {
     btn.classList.toggle('on', adv);
     btn.setAttribute('aria-pressed', adv ? 'true' : 'false');
+    // The label names where the click takes you, not where you are now.
+    const label = btn.querySelector('span');
+    if (label) label.textContent = adv ? t('btn.simple') : t('btn.advanced');
     btn.title = adv ? t('btn.advancedOn') : t('btn.advancedOff');
   }
   // Leaving advanced mode while on a hidden view falls back to the library.
@@ -342,6 +345,7 @@ function showView(v) {
   if (v === 'files') loadFiles();
   if (v === 'library') loadLibrary();
   if (v === 'media') loadMedia();
+  renderSideShelf();
   renderDest();
 }
 
@@ -921,6 +925,7 @@ async function loadLibrary(force = false, { refreshBooks = true } = {}) {
     // adds alongside the real shelves.
     renderShelves();
     renderCrumb();
+    renderSideShelf();
     // `refreshBooks: false` is for callers that already painted the right list
     // (e.g. after a delete) and only need the shelf tree brought up to date.
     if (refreshBooks) await loadShelf();
@@ -940,7 +945,44 @@ function setFocusedShelf(uid, { keepScroll = false } = {}) {
   const active = $('#shelves .chip.on');
   if (active && !keepScroll) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   renderCrumb();
+  renderSideShelf();
   renderDest();
+}
+
+/* Sidebar mirror of the shelf actions. Only a real shelf can be deleted or
+   given a sub-shelf, so the buttons follow the focused view; "New shelf" is
+   always available because it creates a root shelf. */
+function renderSideShelf() {
+  const box = $('#sideShelf');
+  if (!box) return;
+  const show = state.view === 'library';
+  box.hidden = !show;
+  if (!show) return;
+
+  const uid = state.shelf;
+  const isReal = uid && uid !== 'all' && uid !== 'noshelf' && uid !== 'folder';
+  const shelf = isReal ? (state.shelves || []).find((s) => s.uid === uid) : null;
+
+  const newBtn = $('#btnSideNewShelf');
+  if (newBtn) newBtn.title = t('lib.newShelf');
+  const nameEl = $('#sideShelfName');
+  if (nameEl) {
+    nameEl.textContent = shelf
+      ? shelf.name
+      : uid === 'noshelf' ? t('lib.noShelf')
+      : uid === 'folder' ? t('lib.browseFolder')
+      : t('lib.all');
+  }
+  const sub = $('#btnSideSubShelf');
+  if (sub) {
+    sub.disabled = !isReal;
+    sub.title = isReal ? t('lib.subShelf') : t('lib.subShelfNeedsShelf');
+  }
+  const del = $('#btnSideDelShelf');
+  if (del) {
+    del.disabled = !isReal;
+    del.title = isReal ? t('lib.deleteShelf') : t('lib.deleteNeedsShelf');
+  }
 }
 
 function focusShelf(uid, { keepScroll = false, load = true } = {}) {
@@ -1852,6 +1894,19 @@ function boot() {
     ping().catch(() => setConn(false));
     applyAdvanced();
   });
+
+  const sideNew = $('#btnSideNewShelf');
+  if (sideNew) sideNew.onclick = () => openShelfDialog(null);
+  const sideSub = $('#btnSideSubShelf');
+  if (sideSub) sideSub.onclick = () => {
+    const uid = state.shelf;
+    if (uid && uid !== 'all' && uid !== 'noshelf' && uid !== 'folder') openShelfDialog(uid);
+  };
+  const sideDel = $('#btnSideDelShelf');
+  if (sideDel) sideDel.onclick = () => {
+    const shelf = (state.shelves || []).find((s) => s.uid === state.shelf);
+    if (shelf) removeShelf(shelf);
+  };
 
   const advBtn = $('#btnAdvanced');
   if (advBtn) advBtn.onclick = () => setAdvanced(!isAdvanced());
