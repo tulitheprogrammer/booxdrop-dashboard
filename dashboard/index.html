@@ -245,6 +245,27 @@
     </div>
   </div>
 
+  <!-- delete shelf confirm -->
+  <div id="delDlg" class="picker" hidden>
+    <div class="picker-box shelf-box" role="dialog" aria-modal="true" aria-labelledby="delDlgTitle">
+      <div class="picker-h">
+        <h3 id="delDlgTitle" data-i18n="lib.deleteShelf">Delete shelf</h3>
+        <button class="picker-x" id="delDlgClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="shelf-body">
+        <div class="del-target" id="delTarget"></div>
+        <div class="del-note" id="delNote"></div>
+        <div class="del-keep" id="delKeep" hidden></div>
+      </div>
+      <div class="picker-f">
+        <button class="btn" id="delDlgCancel" data-i18n="btn.cancel">Cancel</button>
+        <button class="btn danger" id="delDlgGo" data-i18n="lib.deleteShelf">Delete shelf</button>
+      </div>
+    </div>
+  </div>
+
   <script src="i18n.js"></script>
 <script src="langs/en.js"></script>
 <script src="langs/he.js"></script>

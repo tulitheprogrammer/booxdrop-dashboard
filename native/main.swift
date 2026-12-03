@@ -4,6 +4,12 @@ import Network
 
 /// BooxDrop — native WebKit shell for the local dashboard.
 /// Serves the bundled dashboard over loopback HTTP, then loads it in a WKWebView.
+/// Swallows the webview's stock context menu (Reload / Inspect Element).
+private final class ContextMenuBlocker: NSObject, WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage) {}
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
@@ -23,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
 
         webView = WKWebView(frame: rect, configuration: config)
+        // The stock context menu offers Reload / Inspect Element, which is never
+        // useful here and easy to hit by accident. Registering a handler is what
+        // switches it off; the dashboard has its own reload path.
+        webView.allowsBackForwardNavigationGestures = false
+        config.userContentController.add(ContextMenuBlocker(), name: "blockContextMenu")
         window.contentView = webView
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

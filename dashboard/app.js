@@ -358,8 +358,9 @@ async function loadOverview() {
       if (!d.list?.length) recent.innerHTML = emptyBox(t('ov.noFiles'));
     }
   } catch (e) {
+    // One slow/failed data call does not mean the device is unreachable — the
+    // health check owns connection state, so don't flip the dot here.
     recent.innerHTML = emptyBox(t('ov.loadFail'));
-    setConn(false);
   }
 }
 
@@ -724,40 +725,146 @@ function flattenShelves(node, parent = null, out = []) {
 
 /* Build the chip strip from state.shelves plus the pseudo shelves. Kept separate
    from loadLibrary so a newly created shelf can appear without re-fetching. */
+/* Direct children of a shelf, plus how many books live anywhere beneath it. */
+function subShelvesOf(uid) {
+  return (state.shelves || []).filter((s) => s.parent === uid);
+}
+
+function subtreeBookCount(uid) {
+  const seen = new Set();
+  const walk = (id) => {
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const self = (state.shelves || []).find((s) => s.uid === id);
+    const own = self ? self.bookCount || 0 : 0;
+    return own + subShelvesOf(id).reduce((a, s) => a + walk(s.uid), 0);
+  };
+  return walk(uid);
+}
+
+function makeChip(c) {
+  const b = document.createElement('button');
+  b.className = 'chip' + (c.uid === state.shelf ? ' on' : '');
+  b.dataset.uid = c.uid;
+  b.innerHTML = `${escapeHTML(c.name)} <em>${c.bookCount ?? 0}</em>`;
+  if (c.kids) {
+    // A shelf with sub-shelves gets a "+" that opens them in a popup instead of
+    // being flattened into the strip — the top level stays readable.
+    b.classList.add('hasKids');
+    const plus = document.createElement('span');
+    plus.className = 'chip-plus';
+    plus.setAttribute('role', 'button');
+    plus.setAttribute('tabindex', '0');
+    plus.title = t('lib.browseSub');
+    plus.textContent = '+';
+    plus.onclick = (e) => {
+      e.stopPropagation();
+      openBranchPop(b, c.uid);
+    };
+    plus.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault(); e.stopPropagation();
+        openBranchPop(b, c.uid);
+      }
+    };
+    b.appendChild(plus);
+  }
+  b.onclick = () => focusShelf(c.uid);
+  b.oncontextmenu = (e) => {
+    e.preventDefault();
+    if (c.uid !== 'all' && c.uid !== 'noshelf' && c.uid !== 'folder') openShelfDialog(c.uid);
+  };
+  return b;
+}
+
+/* Only root shelves are chips; sub-shelves are reached through the "+" popup
+   and the breadcrumb. */
 function renderShelves() {
   const el = $('#shelves');
   if (!el) return;
   el.innerHTML = '';
-  const total = state.shelves.reduce((a, c) => a + c.bookCount, 0);
-  const chips = [{ name: t('lib.all'), bookCount: total, uid: 'all', depth: 0 }].concat(state.shelves);
+  closeBranchPop();
+
+  const total = state.shelves.reduce((a, x) => a + x.bookCount, 0);
+  const roots = (state.shelves || []).filter((s) => !s.parent);
+  const chips = [{ name: t('lib.all'), bookCount: total, uid: 'all', kids: false }];
+  roots.forEach((s) => chips.push({
+    name: s.name,
+    bookCount: subtreeBookCount(s.uid),
+    uid: s.uid,
+    kids: subShelvesOf(s.uid).length > 0,
+  }));
   if (state.unshelved && state.unshelved.length) {
-    chips.push({ name: t('lib.noShelf'), bookCount: state.unshelved.length, uid: 'noshelf', depth: 0 });
+    chips.push({ name: t('lib.noShelf'), bookCount: state.unshelved.length, uid: 'noshelf', kids: false });
   }
   chips.push({
     name: t('lib.browseFolder'),
     bookCount: state.folderBooks ? state.folderBooks.length : 0,
     uid: 'folder',
-    depth: 0,
+    kids: false,
   });
-  chips.forEach((c) => {
-    const b = document.createElement('button');
-    b.className = 'chip' + (c.uid === state.shelf ? ' on' : '');
-    b.dataset.uid = c.uid;
-    if (c.depth) {
-      b.classList.add('nested');
-      b.style.setProperty('--depth', c.depth);
-    }
-    if (c.hasKids) b.classList.add('hasKids');
-    b.innerHTML = `${escapeHTML(c.name)} <em>${c.bookCount ?? 0}</em>`;
-    b.onclick = () => focusShelf(c.uid);
-    // Right-click any shelf to add a sub-shelf; the header button adds a
-    // top-level one, and the breadcrumb adds a child of the focused shelf.
-    b.oncontextmenu = (e) => {
-      e.preventDefault();
-      if (c.uid !== 'all' && c.uid !== 'noshelf' && c.uid !== 'folder') openShelfDialog(c.uid);
+  chips.forEach((c) => el.appendChild(makeChip(c)));
+}
+
+/* ---------------- sub-shelf popup ---------------- */
+let branchPop = null;
+
+function closeBranchPop() {
+  if (branchPop) { branchPop.remove(); branchPop = null; }
+}
+
+/* Open a popup listing the sub-shelves under `uid`, anchored to the chip. Each
+   row shows how many books live beneath it and focuses that shelf on click. */
+function openBranchPop(anchor, uid) {
+  closeBranchPop();
+  const kids = subShelvesOf(uid);
+  const shelf = (state.shelves || []).find((s) => s.uid === uid);
+  if (!kids.length) return;
+
+  const pop = document.createElement('div');
+  pop.className = 'branch-pop';
+  pop.setAttribute('role', 'menu');
+
+  const head = document.createElement('div');
+  head.className = 'branch-head';
+  head.textContent = shelf ? shelf.name : '';
+  pop.appendChild(head);
+
+  kids.forEach((k) => {
+    const row = document.createElement('button');
+    row.className = 'branch-row' + (k.uid === state.shelf ? ' on' : '');
+    row.setAttribute('role', 'menuitem');
+    const deeper = subShelvesOf(k.uid).length > 0;
+    row.innerHTML =
+      `<span class="branch-name">${escapeHTML(k.name)}</span>` +
+      `<em>${subtreeBookCount(k.uid)}</em>` +
+      (deeper ? '<span class="branch-more">+</span>' : '');
+    row.onclick = (e) => {
+      e.stopPropagation();
+      if (deeper) {
+        openBranchPop(anchor, k.uid);
+        return;
+      }
+      closeBranchPop();
+      focusShelf(k.uid);
     };
-    el.appendChild(b);
+    pop.appendChild(row);
   });
+
+  const addRow = document.createElement('button');
+  addRow.className = 'branch-row branch-add';
+  addRow.textContent = '+ ' + t('lib.subShelf');
+  addRow.onclick = (e) => { e.stopPropagation(); closeBranchPop(); openShelfDialog(uid); };
+  pop.appendChild(addRow);
+
+  document.body.appendChild(pop);
+  // Anchor under the chip, clamped to the viewport.
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  const left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  branchPop = pop;
 }
 
 async function loadLibrary(force = false) {
@@ -790,6 +897,7 @@ async function loadLibrary(force = false) {
 
 /* Focus a shelf chip (or one of the pseudo shelves). */
 function focusShelf(uid, { keepScroll = false } = {}) {
+  closeBranchPop();
   state.shelf = uid;
   $$('#shelves .chip').forEach((x) => x.classList.toggle('on', x.dataset.uid === uid));
   const active = $('#shelves .chip.on');
@@ -847,25 +955,60 @@ function renderCrumb() {
   el.appendChild(del);
 }
 
-/* Confirm, then delete the focused shelf and fall back to "All books". */
-async function removeShelf(shelf) {
-  const msg = shelf.bookCount
-    ? t('lib.deleteConfirmBooks', { name: shelf.name, n: shelf.bookCount })
-    : t('lib.deleteConfirm', { name: shelf.name });
-  if (!window.confirm(msg)) return;
+/* Explain exactly what deleting does before doing it. Books are never deleted:
+   the device only drops the shelf record, so anything filed in it becomes
+   unshelved and stays reachable from "No shelf". Sub-shelves are emptied of
+   their parent and surface at the top level, so say that too. */
+let pendingDelete = null;
+
+function removeShelf(shelf) {
+  pendingDelete = shelf;
+  const kids = subShelvesOf(shelf.uid);
+  const books = subtreeBookCount(shelf.uid);
+
+  $('#delTarget').textContent = shelf.name;
+
+  const parts = [];
+  if (books) parts.push(t('lib.delBooksMoved', { n: books }));
+  if (kids.length) parts.push(t('lib.delKidsPromoted', { n: kids.length }));
+  $('#delNote').textContent = parts.length ? parts.join(' ') : t('lib.delEmpty');
+
+  const keep = $('#delKeep');
+  keep.hidden = books === 0;
+  keep.textContent = books ? t('lib.delKeepSafe') : '';
+
+  $('#delDlg').hidden = false;
+  setTimeout(() => $('#delDlgGo')?.focus(), 30);
+}
+
+function closeDelDialog() {
+  const el = $('#delDlg');
+  if (el) el.hidden = true;
+  pendingDelete = null;
+}
+
+async function confirmDeleteShelf() {
+  const shelf = pendingDelete;
+  if (!shelf) return;
+  const go = $('#delDlgGo');
+  if (go) go.disabled = true;
   try {
     await deleteShelf(shelf.uid);
+    closeDelDialog();
     toast(t('lib.deleted', { name: shelf.name }), 'ok');
-    state.shelves = (state.shelves || []).filter((s) => s.uid !== shelf.uid);
-    // Anything that pointed at the removed shelf falls back to the full list.
-    state.shelves.forEach((s) => {
-      if (s.parent === shelf.uid) s.parent = shelf.parent || null;
-    });
+    // Reconcile locally first so the strip updates even if the refresh is slow,
+    // promoting any sub-shelves to the top level.
+    const gone = new Set([shelf.uid]);
+    (state.shelves || []).filter((x) => x.parent === shelf.uid)
+      .forEach((x) => { x.parent = shelf.parent || null; });
+    state.shelves = (state.shelves || []).filter((x) => !gone.has(x.uid));
     renderShelves();
     focusShelf('all', { keepScroll: true });
     loadLibrary(true).catch(() => {});
   } catch (e) {
     toast(t('lib.deleteFail', { err: (e && e.message) || '' }), 'err');
+  } finally {
+    if (go) go.disabled = false;
   }
 }
 
@@ -999,8 +1142,18 @@ async function pMap(items, limit, fn) {
   await Promise.all(workers);
 }
 
+/* Every load gets a generation. Switching shelves bumps it, so a request that
+   lands after the user has moved on can no longer repaint the grid or overwrite
+   state.books with the previous shelf's contents. Without this, clicking away
+   from "All books" while its ~114 requests were still in flight left the new
+   shelf showing either the wrong books or the failure box. */
+let loadGen = 0;
+
 async function loadShelf() {
   const grid = $('#books');
+  const gen = ++loadGen;
+  const stale = () => gen !== loadGen;
+
   // Paint cached results instantly so the view never blocks on the device.
   const painted = paintFromCache();
   if (!painted) {
@@ -1011,22 +1164,27 @@ async function loadShelf() {
       // A parent shelf does not return its children's books, so the union has to
       // be gathered from every node in the tree — up to ~114 of them. Firing all
       // of those at once stalls the device's single-threaded HTTP server, so run
-      // a small pool and paint as batches land. Top-level shelves go first: they
-      // are the ones the device indexes by default, so the grid fills fast.
+      // a small pool and paint as batches land.
       const seen = new Set();
       const books = [];
+      let done = 0;
       const paint = () => {
+        if (stale()) return;
         books.sort((a, b) => (b.metadata?.createdAt || '').localeCompare(a.metadata?.createdAt || ''));
         state.books = books.slice();
         state.libTotal = books.length;
         renderBooks();
       };
-      const firstTier = state.shelves.filter((s) => !s.depth);
-      const rest = state.shelves.filter((s) => s.depth);
-      let done = 0;
-      const runTier = async (list) => {
-        await pMap(list, 5, async (s) => {
-          if (state.shelf !== 'all') return;
+      // Top-level shelves go first: they hold most books and the device indexes
+      // them by default, so the grid fills fast. Nested ones stream in after.
+      const tiers = [
+        state.shelves.filter((s) => !s.depth),
+        state.shelves.filter((s) => s.depth),
+      ];
+      for (const tier of tiers) {
+        if (stale()) return;
+        await pMap(tier, 5, async (s) => {
+          if (stale()) return;
           try {
             const r = await getLibrary(s.uid, 0, SHELF_LIMIT);
             (r.visibleBookList || r.data?.visibleBookList || []).forEach((b) => {
@@ -1037,11 +1195,8 @@ async function loadShelf() {
           done++;
           if (done % 8 === 0) paint();
         });
-        paint();
-      };
-      await runTier(firstTier);
-      if (state.shelf === 'all') await runTier(rest);
-      if (state.shelf === 'all') paint();
+      }
+      paint();
     } else if (state.shelf === 'noshelf') {
       state.books = state.unshelved || [];
       state.libTotal = state.books.length;
@@ -1049,12 +1204,18 @@ async function loadShelf() {
       state.books = state.folderBooks || [];
       state.libTotal = state.books.length;
     } else {
-      const r = await getLibrary(state.shelf, 0, SHELF_LIMIT);
+      // Capture the target before awaiting: `state.shelf` may change under us.
+      const uid = state.shelf;
+      const r = await getLibrary(uid, 0, SHELF_LIMIT);
+      if (stale()) return;
       state.books = r.visibleBookList || r.data?.visibleBookList || [];
       state.libTotal = r.bookCount ?? state.books.length;
     }
+    if (stale()) return;
     renderBooks();
   } catch {
+    // An abandoned load must not stamp an error over the shelf now on screen.
+    if (stale()) return;
     grid.innerHTML = emptyBox(t('lib.booksFail'));
   }
 }
@@ -1541,6 +1702,9 @@ function boot() {
       renderShelves();
       renderCrumb();
     }
+    // setConn was called with a translated label, so re-run the health check to
+    // repaint it in the new language instead of leaving the old text.
+    ping().catch(() => setConn(false));
   });
 
   $('#fileSearch').oninput = () => loadFiles();
@@ -1602,7 +1766,18 @@ function boot() {
     if (el && !el.hidden && e.key === 'Escape') { e.stopPropagation(); closePicker(); }
     const sd = $('#shelfDlg');
     if (sd && !sd.hidden && e.key === 'Escape') { e.stopPropagation(); closeShelfDialog(); }
+    if (branchPop && e.key === 'Escape') { e.stopPropagation(); closeBranchPop(); }
+    const dd = $('#delDlg');
+    if (dd && !dd.hidden && e.key === 'Escape') { e.stopPropagation(); closeDelDialog(); }
   }, true);
+  document.addEventListener('mousedown', (e) => {
+    if (branchPop && !branchPop.contains(e.target) && !e.target.closest?.('.chip-plus')) {
+      closeBranchPop();
+    }
+  });
+  window.addEventListener('resize', closeBranchPop);
+  // The strip scrolls horizontally; a popup anchored to a chip would drift.
+  $('#shelves')?.addEventListener('scroll', closeBranchPop, { passive: true });
 
   // ---- new shelf ----
   const newShelfBtn = $('#btnNewShelf');
@@ -1613,6 +1788,15 @@ function boot() {
   if (sdCancel) sdCancel.onclick = closeShelfDialog;
   const sdBox = $('#shelfDlg');
   if (sdBox) sdBox.onclick = (e) => { if (e.target === sdBox) closeShelfDialog(); };
+  const delClose = $('#delDlgClose');
+  if (delClose) delClose.onclick = closeDelDialog;
+  const delCancel = $('#delDlgCancel');
+  if (delCancel) delCancel.onclick = closeDelDialog;
+  const delBox = $('#delDlg');
+  if (delBox) delBox.onclick = (e) => { if (e.target === delBox) closeDelDialog(); };
+  const delGo = $('#delDlgGo');
+  if (delGo) delGo.onclick = confirmDeleteShelf;
+
   const sdCreate = $('#shelfDlgCreate');
   const submitShelf = async () => {
     const input = $('#shelfName');
