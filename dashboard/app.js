@@ -1018,8 +1018,8 @@ function renderSideShelf() {
     del.disabled = !isReal;
     del.title = isReal ? t('lib.deleteShelf') : t('lib.deleteNeedsShelf');
   }
-  const pick = $('#sideDropPick');
-  if (pick) pick.title = t('lib.addFilesHere');
+  const zone = $('#sideDrop');
+  if (zone) zone.title = t('lib.addFilesHere');
 }
 
 /* ---------------- rename shelf ---------------- */
@@ -1175,8 +1175,30 @@ function removeShelf(shelf) {
   keep.hidden = books === 0;
   keep.textContent = books ? t('lib.delKeepSafe') : '';
 
+  // A shelf holding books needs its name typed out — a plain confirm is one
+  // stray click away from a mistake. An empty shelf has nothing to lose.
+  const wrap = $('#delConfirmWrap');
+  const input = $('#delConfirm');
+  const label = $('#delConfirmLabel');
+  const mustType = books > 0;
+  if (wrap) wrap.hidden = !mustType;
+  if (input) input.value = '';
+  if (label) label.textContent = t('lib.delTypeName', { name: shelf.name });
+
   $('#delDlg').hidden = false;
-  setTimeout(() => $('#delDlgGo')?.focus(), 30);
+  syncDelEnabled();
+  setTimeout(() => (mustType ? input : $('#delDlgGo'))?.focus(), 30);
+}
+
+/* The delete button stays disabled until the typed name matches exactly. */
+function syncDelEnabled() {
+  const go = $('#delDlgGo');
+  const wrap = $('#delConfirmWrap');
+  const input = $('#delConfirm');
+  if (!go) return;
+  if (!wrap || wrap.hidden) { go.disabled = false; return; }
+  const want = (pendingDelete && pendingDelete.name ? pendingDelete.name : '').trim();
+  go.disabled = !want || (input?.value || '').trim() !== want;
 }
 
 function closeDelDialog() {
@@ -2006,6 +2028,15 @@ function boot() {
   if (renGo) renGo.onclick = confirmRenameShelf;
   const renInput = $('#renName');
   if (renInput) renInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); confirmRenameShelf(); } };
+  const delConfirm = $('#delConfirm');
+  if (delConfirm) {
+    delConfirm.oninput = syncDelEnabled;
+    delConfirm.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!$('#delDlgGo')?.disabled) confirmDeleteShelf();
+    };
+  }
 
   const sideDel = $('#btnSideDelShelf');
   if (sideDel) sideDel.onclick = () => {
@@ -2158,9 +2189,9 @@ function boot() {
   // The whole shelf panel accepts a drop; the cube is the primary affordance and
   // the hint strip underneath explains it.
   const sideDrop = $('#sideShelf');
-  const sidePick = $('#sideDropPick');
   const sideInput = $('#sideFileInput');
-  if (sidePick) sidePick.onclick = () => sideInput && sideInput.click();
+  const sideZone = $('#sideDrop');
+  if (sideZone) sideZone.onclick = () => sideInput && sideInput.click();
   if (sideInput) sideInput.onchange = async (e) => {
     await uploadToFocused(e.target.files);
     e.target.value = '';

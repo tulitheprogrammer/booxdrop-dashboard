@@ -56,25 +56,32 @@
       </div>
       <div class="side-shelf-path" id="sideShelfPath"></div>
 
-      <div class="act-cube" id="sideCube" role="group" aria-labelledby="sideShelfName">
+      <!-- Destructive action lives alone, below a divider, so it cannot be hit
+           by mistake while reaching for a neighbouring icon. -->
+      <div class="act-row" role="group" aria-labelledby="sideShelfName">
         <button id="btnSideSubShelf" class="act" title="Add nested shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 5h6a2 2 0 0 1 2 2v12a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 9h-4a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H20z"/><path d="M17 5v4M15 7h4"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <button id="btnSideRenameShelf" class="act" title="Rename shelf">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4 16.5z"/><path d="M13.5 7 17 10.5"/></svg>
         </button>
-        <button id="btnSideDelShelf" class="act danger" title="Delete shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/></svg>
-        </button>
-        <button id="sideDropPick" class="act accent" title="Add files to this shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
-        </button>
       </div>
 
-      <!-- drop target: the cube itself accepts drops, this line explains it -->
-      <div class="side-drop" id="sideDrop" hidden>
+      <!-- Large, explicit drop zone — the panel itself also accepts a drop. -->
+      <div class="drop-zone" id="sideDrop" hidden>
         <input type="file" id="sideFileInput" multiple hidden>
-        <span class="beacon-hint" id="beaconHint" data-i18n="beacon.dropNew">Drop files here to add</span>
+        <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>
+        </svg>
+        <span class="drop-title" id="beaconHint" data-i18n="beacon.dropHere">Drop files here</span>
+        <span class="drop-sub" data-i18n="beacon.orPick">or click to choose</span>
+      </div>
+
+      <div class="side-shelf-foot">
+        <button id="btnSideDelShelf" class="del-foot" title="Delete shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/></svg>
+          <span data-i18n="lib.deleteShelf">Delete shelf</span>
+        </button>
       </div>
     </div>
 
@@ -299,6 +306,10 @@
         <div class="del-target" id="delTarget"></div>
         <div class="del-note" id="delNote"></div>
         <div class="del-keep" id="delKeep" hidden></div>
+        <div class="del-confirm" id="delConfirmWrap" hidden>
+          <label for="delConfirm" id="delConfirmLabel"></label>
+          <input id="delConfirm" class="shelf-input" spellcheck="false" autocomplete="off">
+        </div>
       </div>
       <div class="picker-f">
         <button class="btn" id="delDlgCancel" data-i18n="btn.cancel">Cancel</button>

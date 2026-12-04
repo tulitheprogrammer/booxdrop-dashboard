@@ -210,6 +210,10 @@ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:680}
 .del-target{font-size:13px;font-weight:650;color:var(--text);line-height:1.45;
   overflow-wrap:anywhere}
 .del-note{font-size:12px;color:var(--dim);line-height:1.55}
+.del-confirm{margin-top:2px}
+.del-confirm[hidden]{display:none}
+.del-confirm label{display:block;font-size:11.5px;color:var(--dim);margin-bottom:5px;
+  overflow-wrap:anywhere}
 .del-keep{font-size:11.5px;color:var(--ok);opacity:.9;display:flex;
   align-items:flex-start;gap:6px;line-height:1.5;
   background:rgba(61,220,151,.08);border:1px solid rgba(61,220,151,.22);
@@ -611,7 +615,9 @@ body.basic .nav button[hidden]{display:none}
 
 /* The four shelf actions share one tray, uniform icon weight and one motion
    language — see the .side-shelf block above. */
-.act-cube{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
+/* Non-destructive actions share one tray and one motion language. Delete is
+   deliberately NOT in here — it lives alone at the foot of the panel. */
+.act-row{display:grid;grid-template-columns:1fr 1fr;gap:1px;
   padding:1px;border-radius:9px;overflow:hidden;
   background:var(--stroke);border:1px solid var(--stroke)}
 .act{display:flex;align-items:center;justify-content:center;height:31px;
@@ -621,9 +627,36 @@ body.basic .nav button[hidden]{display:none}
 .act:hover:not(:disabled){background:rgba(110,231,255,.14);color:var(--accent)}
 .act:hover:not(:disabled) svg{transform:scale(1.14)}
 .act:active:not(:disabled){background:rgba(110,231,255,.22);transform:scale(.94)}
-.act.danger:hover:not(:disabled){background:rgba(255,107,129,.15);color:#ff9aa8}
-/* the upload slot reads as the affirmative action in the cube */
-.act.accent{color:var(--accent);background:rgba(110,231,255,.09)}
-.act.accent:hover:not(:disabled){background:rgba(110,231,255,.2)}
 .act:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
 .act:disabled{opacity:.3;cursor:not-allowed}
+
+/* Drop zone: a large, explicit rectangle. The whole panel is also a drop
+   target, but this is what reads as one. */
+.drop-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;margin-top:9px;padding:15px 8px;min-height:86px;
+  border-radius:10px;cursor:pointer;
+  background:rgba(110,231,255,.045);
+  border:1.5px dashed rgba(110,231,255,.34);
+  transition:background .16s,border-color .16s,transform .16s}
+.drop-zone[hidden]{display:none}
+.drop-zone:hover{background:rgba(110,231,255,.1);border-color:rgba(110,231,255,.6)}
+.drop-zone:active{transform:scale(.985)}
+.drop-icon{width:22px;height:22px;color:var(--accent);opacity:.85;
+  animation:dropFloat 3.2s ease-in-out infinite}
+@keyframes dropFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.drop-title{font-size:11.5px;font-weight:650;color:var(--accent);text-align:center;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop-sub{font-size:10px;color:var(--faint);text-align:center}
+
+/* Delete sits below a divider, on its own, so it is never next to a safe action */
+.side-shelf-foot{margin-top:11px;padding-top:10px;
+  border-top:1px solid var(--stroke)}
+.del-foot{display:flex;align-items:center;justify-content:center;gap:7px;
+  width:100%;padding:7px;border-radius:8px;cursor:pointer;
+  font-size:11.5px;font-weight:600;color:rgba(255,138,138,.85);
+  background:none;border:1px solid transparent;transition:.15s}
+.del-foot svg{width:14px;height:14px}
+.del-foot:hover:not(:disabled){color:#ff6b6b;background:rgba(255,107,129,.1);
+  border-color:rgba(255,107,129,.32)}
+.del-foot:active:not(:disabled){transform:scale(.98)}
+.del-foot:disabled{opacity:.32;cursor:not-allowed}
