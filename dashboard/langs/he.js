@@ -60,6 +60,7 @@ i18n.register({
       'lib.newShelf': 'מדף חדש',
       'lib.addNested': 'הוסף מדף מקונן',
       'lib.subShelves': 'מדפי משנה',
+      'lib.goUp': 'חזרה אל {name}',
       'lib.addFilesHere': 'הוסף קבצים למדף הזה',
       'lib.booksCount': '{n} ספרים',
       'lib.renameShelf': 'שנה שם מדף',

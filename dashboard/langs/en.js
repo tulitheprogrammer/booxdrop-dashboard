@@ -67,6 +67,7 @@ i18n.register({
       'lib.newShelf': 'New shelf',
       'lib.addNested': 'Add nested shelf',
       'lib.subShelves': 'Sub-shelves',
+      'lib.goUp': 'Back to {name}',
       'lib.addFilesHere': 'Add files to this shelf',
       'lib.booksCount': '{n} books',
       'lib.renameShelf': 'Rename shelf',

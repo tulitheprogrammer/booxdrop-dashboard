@@ -47,14 +47,26 @@
       <span data-i18n="lib.newShelf">New shelf</span>
     </button>
 
+    <!-- Branch navigation, above the shelf's own panel: where this shelf came
+         from, and its direct children. Kept separate so the actions below always
+         describe one shelf. Scrolls once the list outgrows its box. -->
+    <div class="side-sub" id="sideSubList" hidden>
+      <div class="sub-list-head" data-i18n="lib.subShelves">Sub-shelves</div>
+      <div class="sub-list-body" id="sideSubBody"></div>
+    </div>
+
     <!-- Everything about the focused shelf in one panel: its name as the title,
-         then one cube holding the actions and the upload for that shelf. -->
+         then one cube holding the actions, the upload and the deletion. -->
     <div class="side-shelf" id="sideShelf" hidden>
       <div class="side-shelf-top">
         <b class="side-shelf-name" id="sideShelfName"></b>
         <span class="side-shelf-count" id="sideShelfCount"></span>
       </div>
       <div class="side-shelf-path" id="sideShelfPath"></div>
+      <button class="up-row" id="sideUp" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <span id="sideUpName"></span>
+      </button>
 
       <!-- Destructive action lives alone, below a divider, so it cannot be hit
            by mistake while reaching for a neighbouring icon. -->
@@ -67,11 +79,6 @@
         </button>
       </div>
 
-      <!-- Direct sub-shelves of the focused shelf, scrollable when there are many -->
-      <div class="sub-list" id="sideSubList" hidden>
-        <div class="sub-list-head" data-i18n="lib.subShelves">Sub-shelves</div>
-        <div class="sub-list-body" id="sideSubBody"></div>
-      </div>
 
       <!-- Large, explicit drop zone — the panel itself also accepts a drop. -->
       <div class="drop-zone" id="sideDrop" hidden>
@@ -191,7 +198,15 @@
     <section class="view" id="v-library">
       <div class="panel">
         <div class="lib-head">
-          <div class="lib-crumb" id="libCrumb"></div>
+          <div class="lib-nav">
+            <button class="nav-arrow" id="btnNavBack" title="Back" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <button class="nav-arrow" id="btnNavFwd" title="Forward" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+            <div class="lib-crumb" id="libCrumb"></div>
+          </div>
         </div>
         <div class="chips" id="shelves"></div>
         <div class="books" id="books">

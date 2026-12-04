@@ -56,6 +56,7 @@ i18n.register({
       'lib.newShelf': 'Новая полка',
       'lib.addNested': 'Добавить вложенную полку',
       'lib.subShelves': 'Вложенные полки',
+      'lib.goUp': 'Назад к «{name}»',
       'lib.addFilesHere': 'Добавить файлы на эту полку',
       'lib.booksCount': 'Книг: {n}',
       'lib.renameShelf': 'Переименовать полку',

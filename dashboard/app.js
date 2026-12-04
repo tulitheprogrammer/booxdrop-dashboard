@@ -814,7 +814,7 @@ function makeChip(c) {
     };
     b.appendChild(plus);
   }
-  b.onclick = () => focusShelf(c.uid);
+  b.onclick = () => navigateToShelf(c.uid);
   b.oncontextmenu = (e) => {
     e.preventDefault();
     if (c.uid !== 'all' && c.uid !== 'noshelf' && c.uid !== 'folder') openShelfDialog(c.uid);
@@ -979,6 +979,7 @@ async function loadLibrary(force = false, { refreshBooks = true } = {}) {
     // `refreshBooks: false` is for callers that already painted the right list
     // (e.g. after a delete) and only need the shelf tree brought up to date.
     if (refreshBooks) await loadShelf();
+    if (navIndex === -1) { navHistory = [state.shelf]; navIndex = 0; renderNav(); }
   } catch (e) {
     grid.innerHTML = emptyBox(t('lib.loadFail'));
   }
@@ -988,6 +989,66 @@ async function loadLibrary(force = false, { refreshBooks = true } = {}) {
 /* Move the focus without fetching. The caller decides when books load, so a
    sequence like "delete a shelf, then reload the library" fetches once instead
    of once per step. */
+/* ---------------- navigation history ----------------
+   Back/forward over the shelves you have visited. Entries are validated on the
+   way back: a shelf can be deleted or renamed while it sits in history, so an
+   entry is only honoured while its uid still exists. */
+let navHistory = [];
+let navIndex = -1;
+
+const PSEUDO_SHELVES = ['all', 'noshelf', 'folder'];
+
+function shelfExists(uid) {
+  if (!uid) return false;
+  if (PSEUDO_SHELVES.includes(uid)) return true;
+  return (state.shelves || []).some((s) => s.uid === uid);
+}
+
+function recordHistory(uid) {
+  if (uid === navHistory[navIndex]) return;
+  // Dropping the forward entries mirrors what a browser does when you navigate
+  // after going back.
+  navHistory = navHistory.slice(0, navIndex + 1);
+  navHistory.push(uid);
+  navIndex = navHistory.length - 1;
+  renderNav();
+}
+
+/* Navigate because the user asked to, recording a history entry. */
+function navigateToShelf(uid) {
+  if (!shelfExists(uid)) return;
+  setFocusedShelf(uid);
+  recordHistory(uid);
+  loadShelf();
+}
+
+function navStep(delta) {
+  let i = navIndex + delta;
+  // Skip over entries whose shelf no longer exists, in the direction of travel.
+  while (i >= 0 && i < navHistory.length && !shelfExists(navHistory[i])) i += delta;
+  if (i < 0 || i >= navHistory.length) return;
+  const uid = navHistory[i];
+  navIndex = i;
+  setFocusedShelf(uid);
+  loadShelf();
+  renderNav();
+}
+
+function renderNav() {
+  const back = $('#btnNavBack');
+  const fwd = $('#btnNavFwd');
+  if (back) {
+    let i = navIndex - 1;
+    while (i >= 0 && !shelfExists(navHistory[i])) i--;
+    back.disabled = i < 0;
+  }
+  if (fwd) {
+    let i = navIndex + 1;
+    while (i < navHistory.length && !shelfExists(navHistory[i])) i++;
+    fwd.disabled = i >= navHistory.length;
+  }
+}
+
 function setFocusedShelf(uid, { keepScroll = false } = {}) {
   closeBranchPop();
   state.shelf = uid;
@@ -1069,7 +1130,21 @@ function renderSideShelf() {
     del.disabled = !isReal;
     del.title = t('lib.deleteShelf');
   }
-  renderSideSubList(isReal ? uid : null);
+  // Branch navigation: the parent (when nested) and the direct children, in
+  // their own panel above this one.
+  const up = $('#sideUp');
+  if (up) {
+    const parent = shelf && shelf.parent
+      ? (state.shelves || []).find((x) => x.uid === shelf.parent)
+      : null;
+    up.hidden = !parent;
+    if (parent) {
+      const nm = $('#sideUpName');
+      if (nm) nm.textContent = parent.name;
+      up.title = t('lib.goUp', { name: parent.name });
+    }
+  }
+  renderSideSubList(shelf ? shelf.uid : null);
 
   const zone = $('#sideDrop');
   if (zone) zone.title = t('lib.addFilesHere');
@@ -1097,7 +1172,7 @@ function renderSideSubList(parentUid) {
     row.querySelector('.sub-count').textContent = String(subtreeBookCount(kid.uid) || 0);
     const more = subShelvesOf(kid.uid).length > 0;
     if (more) row.classList.add('has-more');
-    row.onclick = () => focusShelf(kid.uid);
+    row.onclick = () => navigateToShelf(kid.uid);
     body.appendChild(row);
   });
 }
@@ -1188,7 +1263,7 @@ function renderCrumb() {
     const b = document.createElement('button');
     b.className = 'crumb';
     b.textContent = c.name;
-    b.onclick = () => focusShelf(c.uid);
+    b.onclick = () => navigateToShelf(c.uid);
     el.appendChild(b);
   });
   // Navigation only — every shelf action lives in the sidebar panel now, so it
@@ -2087,6 +2162,27 @@ function boot() {
     // repaint it in the new language instead of leaving the old text.
     ping().catch(() => setConn(false));
     applyAdvanced();
+  });
+
+  const sideUp = $('#sideUp');
+  if (sideUp) sideUp.onclick = () => {
+    const shelf = (state.shelves || []).find((s) => s.uid === state.shelf);
+    if (shelf && shelf.parent) navigateToShelf(shelf.parent);
+  };
+  const navBack = $('#btnNavBack');
+  if (navBack) navBack.onclick = () => navStep(-1);
+  const navFwd = $('#btnNavFwd');
+  if (navFwd) navFwd.onclick = () => navStep(1);
+
+  // Alt+Left / Alt+Right walk the shelf history, the usual back/forward gesture.
+  document.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.metaKey || e.ctrlKey) return;
+    if (state.view !== 'library') return;
+    const typing = /^(input|textarea|select)$/i.test(e.target?.tagName || '')
+      || e.target?.isContentEditable;
+    if (typing) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); navStep(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); navStep(1); }
   });
 
   const sideRoot = $('#btnSideNewRoot');
