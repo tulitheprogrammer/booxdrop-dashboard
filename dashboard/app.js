@@ -855,7 +855,16 @@ function makeChip(c) {
     b.classList.add('chip-drop');
     b.addEventListener('dragenter', (e) => {
       if (!isItemDrag(e.dataTransfer)) return;
-      dragModifier.copy = e.metaKey || e.ctrlKey;
+      // WebKit only treats an element as a valid drop target once dragenter
+      // has been cancelled, so without this the chip can be skipped entirely.
+      e.preventDefault();
+      e.stopPropagation();
+      dragModifier.copy = captureDragModifier(e);
+      const copying = dropIsCopy(e);
+      b.classList.toggle('chip-copy', copying);
+      b.classList.add('chip-hot');
+      setChipCopyBadge(b, copying);
+      chipUnderPointer = b;
     });
     b.addEventListener('dragover', (e) => {
       if (!isItemDrag(e.dataTransfer)) return;
@@ -2179,12 +2188,18 @@ function makeBookCard(b) {
         // silently degrades to a move.
         e.dataTransfer.effectAllowed = 'copyMove';
         window.__booxDragCount = '1';
+        draggedCard = el;
         el.classList.add('dragging');
+        el.classList.toggle('copying', dropIsCopy(null));
+        setChipCopyBadge(el, dropIsCopy(null));
         // Lets the sidebar drop zone grow while a book is in flight.
         document.body.classList.add('dragging-book');
       });
       el.addEventListener('dragend', () => {
         el.classList.remove('dragging');
+        el.classList.remove('copying');
+        setChipCopyBadge(el, false);
+        if (draggedCard === el) draggedCard = null;
         window.__booxDragCount = '';
         document.body.classList.remove('dragging-book');
       });
@@ -2552,6 +2567,10 @@ function setChipCopyBadge(chip, on) {
    mid-drag can repaint the right chip without waiting for the next dragover. */
 let chipUnderPointer = null;
 
+/* The card being dragged. The copy cue belongs on the item being copied, not
+   only on the shelf it is heading for. */
+let draggedCard = null;
+
 /* WebKit reports modifier keys unreliably on 'drop' (often not at all), so the
    ⌘/Ctrl state is latched on every dragover and read back on drop. A release of
    the key mid-drag is honoured by the next dragover, which fires continuously. */
@@ -2586,11 +2605,16 @@ function syncModifierKey(e) {
    firing them while a modifier changes). Repaint the chip already under the
    pointer so the "+" and the highlight still track the key live. */
 function repaintCopyCue() {
-  const chip = chipUnderPointer;
-  if (!chip || !document.body.classList.contains('dragging-book')) return;
+  if (!document.body.classList.contains('dragging-book')) return;
   const copying = dropIsCopy(null);
-  chip.classList.toggle('chip-copy', copying);
-  setChipCopyBadge(chip, copying);
+  if (draggedCard) {
+    draggedCard.classList.toggle('copying', copying);
+    setChipCopyBadge(draggedCard, copying);
+  }
+  if (chipUnderPointer) {
+    chipUnderPointer.classList.toggle('chip-copy', copying);
+    setChipCopyBadge(chipUnderPointer, copying);
+  }
 }
 
 function activeDest() {
