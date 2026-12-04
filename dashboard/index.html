@@ -207,8 +207,26 @@
             </button>
             <div class="lib-crumb" id="libCrumb"></div>
           </div>
-        </div>
+          <!-- library tools: filter down what the grid shows -->
+          <div class="lib-tools">
+            <label class="lib-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+              <input id="libSearch" placeholder="Search books" spellcheck="false" autocomplete="off">
+              <button id="libSearchClear" class="lib-search-x" hidden aria-label="Clear">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </label>
+            <button class="lib-tool" id="btnFavOnly" title="Show only favorites" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z"/></svg>
+            </button>
+            <button class="lib-tool" id="btnViewMode" title="Switch to list view" aria-pressed="false">
+              <svg class="ico-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+              <svg class="ico-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+          </div>
+          </div>
         <div class="chips" id="shelves"></div>
+        <div class="lib-filter-note" id="libFilterNote" hidden></div>
         <div class="books" id="books">
           <div class="skel"></div><div class="skel"></div>
         </div>

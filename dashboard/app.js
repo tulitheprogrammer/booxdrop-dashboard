@@ -519,6 +519,9 @@ function renderCrumbs() {
 
 state.shelf = 'all';
 state.books = [];
+state.search = '';
+state.favOnly = false;
+state.viewMode = localStorage.getItem('boox.viewMode') === 'list' ? 'list' : 'gallery';
 state.libOffset = 0;
 state.libTotal = 0;
 
@@ -1017,6 +1020,7 @@ function recordHistory(uid) {
 /* Navigate because the user asked to, recording a history entry. */
 function navigateToShelf(uid) {
   if (!shelfExists(uid)) return;
+  if (uid !== state.shelf) resetFilters();
   setFocusedShelf(uid);
   recordHistory(uid);
   loadShelf();
@@ -1029,6 +1033,7 @@ function navStep(delta) {
   if (i < 0 || i >= navHistory.length) return;
   const uid = navHistory[i];
   navIndex = i;
+  if (uid !== state.shelf) resetFilters();
   setFocusedShelf(uid);
   loadShelf();
   renderNav();
@@ -1671,6 +1676,120 @@ function coverFor(b) {
   return null;
 }
 
+/* ---------------- favorites, filtering, view mode ----------------
+   Favorites are local to this dashboard: the device has no per-book flag to
+   write to, and inventing one server-side would be lost on the next scan. */
+const FAV_KEY = 'boox.favorites';
+
+function favSet() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch { return new Set(); }
+}
+
+function isFavorite(path) {
+  return !!path && favSet().has(path);
+}
+
+function toggleFavorite(path) {
+  if (!path) return false;
+  const set = favSet();
+  const on = !set.has(path);
+  if (on) set.add(path); else set.delete(path);
+  try { localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch { /* quota */ }
+  return on;
+}
+
+/* The books that survive the current filters, in shelf order. */
+function visibleBooks() {
+  const q = (state.search || '').trim().toLowerCase();
+  let list = state.books || [];
+  if (state.favOnly) list = list.filter((b) => isFavorite(b.metadata?._id));
+  if (q) {
+    list = list.filter((b) => {
+      const name = (b.name || '').toLowerCase();
+      const author = (b.metadata?.authorList || []).join(' ').toLowerCase();
+      return name.includes(q) || author.includes(q);
+    });
+  }
+  return list;
+}
+
+/* Tooltips are built in JS, so they must be recomputed on a language switch —
+   data-i18n only covers what is in the HTML. */
+function renderLibraryTools() {
+  const fav = $('#btnFavOnly');
+  if (fav) fav.title = state.favOnly ? t('lib.favOnlyOn') : t('lib.favOnly');
+  const view = $('#btnViewMode');
+  if (view) view.title = state.viewMode === 'list' ? t('lib.galleryView') : t('lib.listView');
+  const srch = $('#libSearch');
+  if (srch) srch.placeholder = t('lib.searchBooks');
+  const back = $('#btnNavBack');
+  if (back) back.title = t('lib.back');
+  const fwd = $('#btnNavFwd');
+  if (fwd) fwd.title = t('lib.fwd');
+  const clr = $('#libSearchClear');
+  if (clr) clr.setAttribute('aria-label', t('lib.clear'));
+}
+
+/* Filters belong to the shelf you are looking at: switching shelf starts clean
+   rather than silently hiding books in a view you just opened. */
+function resetFilters() {
+  state.search = '';
+  state.favOnly = false;
+  const el = $('#libSearch');
+  if (el) el.value = '';
+  const clear = $('#libSearchClear');
+  if (clear) clear.hidden = true;
+  const fav = $('#btnFavOnly');
+  if (fav) { fav.classList.remove('on'); fav.setAttribute('aria-pressed', 'false'); }
+}
+
+function applyFilters() {
+  renderLibraryTools();
+  const grid = $('#books');
+  if (!grid) return;
+  // Reveal/hide the cards already built rather than rebuilding the grid: with
+  // ~1400 books, re-running makeBookCard on every keystroke is not usable.
+  const allowed = new Set(visibleBooks());
+  let shown = 0;
+  grid.querySelectorAll('.book').forEach((el) => {
+    const b = el.__book;
+    const keep = b && allowed.has(b);
+    el.hidden = !keep;
+    if (keep) shown++;
+  });
+  const note = $('#libFilterNote');
+  if (note) {
+    const filtering = state.favOnly || (state.search || '').trim();
+    note.hidden = !filtering;
+    note.textContent = filtering ? t('lib.filterCount', { n: shown }) : '';
+  }
+  if (!shown) {
+    let empty = grid.querySelector('.filter-empty');
+    if (!empty) {
+      empty = emptyBox(t('lib.noMatches'));
+      empty.classList.add('filter-empty');
+      grid.appendChild(empty);
+    }
+    empty.hidden = false;
+  } else {
+    grid.querySelector('.filter-empty')?.remove();
+  }
+}
+
+function setViewMode(mode) {
+  state.viewMode = mode === 'list' ? 'list' : 'gallery';
+  document.body.classList.toggle('list-view', state.viewMode === 'list');
+  const btn = $('#btnViewMode');
+  if (btn) {
+    btn.setAttribute('aria-pressed', state.viewMode === 'list' ? 'true' : 'false');
+    btn.title = state.viewMode === 'list' ? t('lib.galleryView') : t('lib.listView');
+  }
+  try { localStorage.setItem('boox.viewMode', state.viewMode); } catch { /* ignore */ }
+}
+
 /* Build one card. Pulled out of renderBooks so the "All books" view can append
    results as shelves arrive instead of rebuilding the whole grid each batch. */
 function makeBookCard(b) {
@@ -1682,7 +1801,10 @@ function makeBookCard(b) {
     const cover = coverFor(b);
     const el = document.createElement('div');
     el.className = 'book';
+    el.__book = b;
     el.title = name;
+    const bookPath = b.metadata?._id;
+    el.dataset.key = bookPath || name;
     el.innerHTML = `
       <div class="cover">
         ${cover ? `<img loading="lazy" alt="" src="${cover}">` : '<div class="t"></div>'}
@@ -1693,6 +1815,34 @@ function makeBookCard(b) {
     if (!cover) el.querySelector('.t').textContent = clean;
     el.querySelector('.cap b').textContent = clean;
     el.querySelector('.cap span').textContent = author || b.progressPercent || t('lib.notStarted');
+
+    // Star sits on the cover; the context menu offers the same toggle so a list
+    // row can be starred without hunting for the badge.
+    const star = document.createElement('button');
+    star.className = 'star' + (isFavorite(bookPath) ? ' on' : '');
+    star.type = 'button';
+    star.title = t('lib.favorite');
+    star.setAttribute('aria-pressed', isFavorite(bookPath) ? 'true' : 'false');
+    star.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z"/></svg>';
+    star.onclick = (e) => {
+      e.stopPropagation();
+      const on = toggleFavorite(bookPath);
+      star.classList.toggle('on', on);
+      star.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (state.favOnly) applyFilters();
+    };
+    el.querySelector('.cover').appendChild(star);
+
+    // Right-click (and long-press) toggles the same favorite flag.
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const on = toggleFavorite(bookPath);
+      star.classList.toggle('on', on);
+      star.setAttribute('aria-pressed', on ? 'true' : 'false');
+      toast(on ? t('toast.favAdded') : t('toast.favRemoved'), on ? 'ok' : 'info');
+      if (state.favOnly) applyFilters();
+    });
+
     el.onclick = () => {
       const p = b.metadata?._id;
       if (p) window.BooxReader.open(p, name);
@@ -1729,6 +1879,7 @@ function appendBooks(list) {
   const frag = document.createDocumentFragment();
   list.forEach((b) => frag.appendChild(makeBookCard(b)));
   grid.appendChild(frag);
+  applyFilters();
 }
 
 function renderBooks() {
@@ -1738,6 +1889,7 @@ function renderBooks() {
   const frag = document.createDocumentFragment();
   state.books.forEach((b) => frag.appendChild(makeBookCard(b)));
   grid.appendChild(frag);
+  applyFilters();
 }
 
 /* Media categories come from the device in English; translate for display. */
@@ -2158,6 +2310,7 @@ function boot() {
     }
     // The sidebar panel holds translated labels and tooltips.
     renderSideShelf();
+    renderLibraryTools();
     // setConn was called with a translated label, so re-run the health check to
     // repaint it in the new language instead of leaving the old text.
     ping().catch(() => setConn(false));
@@ -2184,6 +2337,42 @@ function boot() {
     if (e.key === 'ArrowLeft') { e.preventDefault(); navStep(-1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); navStep(1); }
   });
+
+  // ---- library tools: search, favorites-only, view mode ----
+  const searchEl = $('#libSearch');
+  if (searchEl) {
+    let debounce = 0;
+    searchEl.oninput = () => {
+      const clear = $('#libSearchClear');
+      if (clear) clear.hidden = !searchEl.value;
+      clearTimeout(debounce);
+      debounce = setTimeout(() => {
+        state.search = searchEl.value;
+        applyFilters();
+      }, 120);
+    };
+    searchEl.onkeydown = (e) => {
+      if (e.key === 'Escape') { searchEl.value = ''; state.search = ''; applyFilters(); searchEl.blur(); }
+    };
+  }
+  const searchClear = $('#libSearchClear');
+  if (searchClear) searchClear.onclick = () => {
+    const el = $('#libSearch');
+    if (el) { el.value = ''; el.focus(); }
+    state.search = '';
+    searchClear.hidden = true;
+    applyFilters();
+  };
+  const favBtn = $('#btnFavOnly');
+  if (favBtn) favBtn.onclick = () => {
+    state.favOnly = !state.favOnly;
+    favBtn.classList.toggle('on', state.favOnly);
+    favBtn.setAttribute('aria-pressed', state.favOnly ? 'true' : 'false');
+    applyFilters();
+  };
+  const viewBtn = $('#btnViewMode');
+  if (viewBtn) viewBtn.onclick = () => setViewMode(state.viewMode === 'list' ? 'gallery' : 'list');
+  setViewMode(state.viewMode);
 
   const sideRoot = $('#btnSideNewRoot');
   if (sideRoot) sideRoot.onclick = () => openShelfDialog(null);
