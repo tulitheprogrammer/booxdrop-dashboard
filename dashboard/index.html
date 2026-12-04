@@ -219,6 +219,9 @@
             <button class="lib-tool" id="btnFavOnly" title="Show only favorites" aria-pressed="false">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z"/></svg>
             </button>
+            <button class="lib-tool" id="btnFonts" data-i18n-title="fonts.title" title="Reading fonts" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 19V6.5A1.5 1.5 0 0 1 5.5 5H16"/><path d="M7.5 19V9.5A1.5 1.5 0 0 1 9 8h9.5A1.5 1.5 0 0 1 20 9.5V19"/><path d="M4 19h16"/></svg>
+            </button>
             <button class="lib-tool" id="btnViewMode" title="Switch to list view" aria-pressed="false">
               <svg class="ico-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
               <svg class="ico-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -353,6 +356,33 @@
       <div class="picker-f">
         <button class="btn" id="delDlgCancel" data-i18n="btn.cancel">Cancel</button>
         <button class="btn danger" id="delDlgGo" data-i18n="lib.deleteShelf">Delete shelf</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reading fonts: browse a curated OFL collection and install into the
+       device's user-font folder, which NeoReader and KOReader both scan. -->
+  <div id="fntDlg" class="picker" hidden>
+    <div class="picker-box fnt-box" role="dialog" aria-modal="true" aria-labelledby="fntDlgTitle">
+      <div class="picker-h">
+        <h3 id="fntDlgTitle" data-i18n="fonts.title">Reading fonts</h3>
+        <button class="picker-x" id="fntDlgClose" aria-label="Close" data-i18n-aria-label="btn.close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <p class="fnt-note" data-i18n="fonts.note">Fonts install into /sdcard/Fonts and appear in NeoReader's font list.</p>
+      <div class="fnt-tabs" role="tablist">
+        <button class="fnt-tab" id="fntTabColl" role="tab" aria-selected="true" data-i18n="fonts.collection">Collection</button>
+        <button class="fnt-tab" id="fntTabInst" role="tab" aria-selected="false" data-i18n="fonts.installed">Installed</button>
+      </div>
+      <label class="lib-search fnt-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></svg>
+        <input id="fntSearch" placeholder="Search fonts" spellcheck="false" autocomplete="off">
+      </label>
+      <ul class="fnt-list" id="fntList"></ul>
+      <div class="picker-f">
+        <span class="fnt-status" id="fntStatus"></span>
+        <button class="btn" id="fntDlgDone" data-i18n="btn.close">Close</button>
       </div>
     </div>
   </div>

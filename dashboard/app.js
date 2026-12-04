@@ -1764,6 +1764,263 @@ function visibleBooks() {
 
 /* Tooltips are built in JS, so they must be recomputed on a language switch —
    data-i18n only covers what is in the HTML. */
+
+/* ---------------- reading fonts ----------------
+   The Tab X reads user fonts from /sdcard/Fonts — NeoReader lists them in its
+   font picker and KOReader scans them too. Installing a font is therefore just
+   an upload; no root and no system partition access are involved.
+
+   The catalogue below is nicoverbruggen/ebook-fonts, a set of OFL-licensed
+   faces retuned for E Ink. Not one face in its core collection covers Hebrew,
+   so Hebrew-capable faces are marked explicitly — picking a Hebrew-less face
+   for a Hebrew book would silently fall back and look like nothing happened. */
+const FONT_DIR = '/storage/emulated/0/Fonts';
+const FONT_REPO = 'https://raw.githubusercontent.com/nicoverbruggen/ebook-fonts/main/fonts';
+
+const FONT_FACES = [
+  { key: 'Libron', stack: 'Libron', dir: 'core', label: 'Libron', note: 'fonts.note.libron', heb: false, core: true },
+  { key: 'Sourcerer', stack: 'Sourcerer', dir: 'core', label: 'Sourcerer', note: 'fonts.note.sourcerer', heb: false, core: true },
+  { key: 'Cartisse', stack: 'Cartisse', dir: 'core', label: 'Cartisse', note: 'fonts.note.cartisse', heb: false, core: true },
+  { key: 'NV_Charis', stack: 'NV Charis', dir: 'core', label: 'NV Charis', note: 'fonts.note.charis', heb: false, core: true },
+  { key: 'NV_Garamond', stack: 'NV Garamond', dir: 'core', label: 'NV Garamond', note: 'fonts.note.garamond', heb: false, core: true },
+  { key: 'NV_Palatium', stack: 'NV Palatium', dir: 'core', label: 'NV Palatium', note: 'fonts.note.palatium', heb: false, core: true },
+  { key: 'NV_Bitter', stack: 'NV Bitter', dir: 'core', label: 'NV Bitter', note: 'fonts.note.bitter', heb: false, core: true },
+  { key: 'NV_Legible_Next', stack: 'NV Legible Next', dir: 'core', label: 'NV Legible Next', note: 'fonts.note.legible', heb: false, core: true },
+  { key: 'NV_Jost', stack: 'NV Jost', dir: 'core', label: 'NV Jost', note: 'fonts.note.jost', heb: false, core: true },
+  { key: 'NV_Libertinus', stack: 'NV Libertinus', dir: 'extra', label: 'NV Libertinus', note: 'fonts.note.libertinus', heb: true, core: false },
+];
+const FONT_STYLES = ['Regular', 'Italic', 'Bold', 'BoldItalic'];
+
+const fontsState = { tab: 'collection', q: '', installed: null, busy: {} };
+
+function fontSizeLabel(bytes) {
+  if (!bytes) return '';
+  const kb = bytes / 1024;
+  return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} kB`;
+}
+
+/* Installed fonts are whatever sits in FONT_DIR whose name belongs to a face we
+   know about. A face counts as installed only when all four styles are present,
+   because NeoReader offers a face in its picker but renders missing styles by
+   synthesising them — which looks wrong and is hard to attribute. */
+async function scanInstalledFonts(force = false) {
+  if (fontsState.installed && !force) return fontsState.installed;
+  let names = [];
+  try {
+    const r = await listDir(FONT_DIR);
+    const d = (r && r.data) || r || {};
+    names = (d.list || []).map((e) => e.name).filter(Boolean);
+  } catch { names = []; }
+  const byFace = {};
+  for (const f of FONT_FACES) {
+    const styles = FONT_STYLES.filter((st) => names.includes(`${f.key}-${st}.ttf`));
+    byFace[f.key] = styles;
+  }
+  fontsState.installed = { names, byFace };
+  return fontsState.installed;
+}
+
+/* byFace holds bare style names ('Regular', 'Bold', ...), not filenames. */
+function faceInstalled(key) {
+  const got = (fontsState.installed && fontsState.installed.byFace[key]) || [];
+  return FONT_STYLES.every((st) => got.includes(st));
+}
+
+function renderFontList() {
+  const list = $('#fntList');
+  const status = $('#fntStatus');
+  if (!list) return;
+  const q = fontsState.q.trim().toLowerCase();
+
+  if (fontsState.tab === 'installed') {
+    const inst = fontsState.installed || { names: [], byFace: {} };
+    const rows = FONT_FACES.filter((f) => faceInstalled(f.key) || (inst.byFace[f.key] || []).length)
+      .filter((f) => !q || f.label.toLowerCase().includes(q));
+    list.innerHTML = '';
+    if (!rows.length) {
+      list.innerHTML = `<li class="fnt-empty">${escapeHTML(t('fonts.noneInstalled'))}</li>`;
+    }
+    for (const f of rows) {
+      list.appendChild(fontRow(f, (inst.byFace[f.key] || []).length));
+    }
+    if (status) status.textContent = '';
+    return;
+  }
+
+  const rows = FONT_FACES.filter((f) => !q || f.label.toLowerCase().includes(q)
+    || t(f.note).toLowerCase().includes(q));
+  list.innerHTML = '';
+  if (!rows.length) list.innerHTML = `<li class="fnt-empty">${escapeHTML(t('fonts.noMatch'))}</li>`;
+  for (const f of rows) list.appendChild(fontRow(f, null));
+  if (status) status.textContent = '';
+}
+
+function fontRow(face, haveCount) {
+  const li = document.createElement('li');
+  li.className = 'fnt-row';
+  const installed = faceInstalled(face.key);
+  if (installed) li.classList.add('fnt-have');
+
+  const meta = document.createElement('div');
+  meta.className = 'fnt-meta';
+  const name = document.createElement('div');
+  name.className = 'fnt-name';
+  name.style.fontFamily = `"${face.stack}", serif`;
+  name.textContent = face.label;
+  const desc = document.createElement('div');
+  desc.className = 'fnt-desc';
+  desc.textContent = t(face.note);
+  meta.append(name, desc);
+
+  const tags = document.createElement('div');
+  tags.className = 'fnt-tags';
+  if (face.core) {
+    const b = document.createElement('span');
+    b.className = 'fnt-badge';
+    b.textContent = t('fonts.core');
+    tags.appendChild(b);
+  }
+  if (face.heb) {
+    const b = document.createElement('span');
+    b.className = 'fnt-badge heb';
+    b.textContent = t('fonts.hebrew');
+    tags.appendChild(b);
+  }
+  meta.appendChild(tags);
+
+  const act = document.createElement('button');
+  act.className = 'btn' + (installed ? ' ghost' : ' primary');
+  act.dataset.face = face.key;
+  if (fontsState.busy[face.key]) {
+    act.disabled = true;
+    act.textContent = t('fonts.installing', { n: fontsState.busy[face.key].n, total: FONT_STYLES.length });
+  } else if (installed) {
+    act.classList.add('fnt-remove');
+    act.textContent = t('fonts.remove');
+    act.onclick = () => removeFontFace(face);
+  } else {
+    act.textContent = haveCount ? t('fonts.complete') : t('fonts.install');
+    act.onclick = () => installFontFace(face);
+  }
+  if (haveCount !== null && haveCount > 0 && !installed) {
+    const warn = document.createElement('span');
+    warn.className = 'fnt-partial';
+    warn.textContent = t('fonts.partial', { n: haveCount, total: FONT_STYLES.length });
+    tags.appendChild(warn);
+  }
+
+  li.append(meta, act);
+  return li;
+}
+
+async function installFontFace(face) {
+  fontsState.busy[face.key] = { n: 0 };
+  renderFontList();
+  const status = $('#fntStatus');
+  let done = 0;
+  try {
+    for (const style of FONT_STYLES) {
+      const url = `${FONT_REPO}/${face.dir}/${face.key}-${style}.ttf`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${res.status} ${style}`);
+      const blob = await res.blob();
+      const file = new File([blob], `${face.key}-${style}.ttf`, { type: 'font/ttf' });
+      await uploadFile(file, FONT_DIR, () => {});
+      done += 1;
+      fontsState.busy[face.key] = { n: done };
+      if (status) status.textContent = t('fonts.progress', { name: face.label, n: done, total: FONT_STYLES.length });
+      renderFontList();
+    }
+    toast(t('fonts.installedToast', { name: face.label }), 'ok');
+  } catch (err) {
+    toast(t('fonts.failed', { name: face.label, err: (err && err.message) || '' }), 'err');
+  } finally {
+    delete fontsState.busy[face.key];
+    await scanInstalledFonts(true);
+    renderFontList();
+  }
+}
+
+async function removeFontFace(face) {
+  fontsState.busy[face.key] = { n: 0 };
+  renderFontList();
+  try {
+    for (const style of FONT_STYLES) {
+      const p = `${FONT_DIR}/${face.key}-${style}.ttf`;
+      try { await deletePath(p); } catch { /* already gone */ }
+    }
+    toast(t('fonts.removed', { name: face.label }), 'ok');
+  } catch (err) {
+    toast(t('fonts.failedRemove', { name: face.label, err: (err && err.message) || '' }), 'err');
+  } finally {
+    delete fontsState.busy[face.key];
+    await scanInstalledFonts(true);
+    renderFontList();
+  }
+}
+
+/* Previews need the real files. The device serves any file over
+   /api/storage/file, so the installed faces are registered as @font-face
+   straight from the device rather than bundled into the app. */
+async function registerInstalledFontFaces() {
+  const inst = fontsState.installed;
+  if (!inst) return;
+  const style = $('#fntFontFaces') || (() => {
+    const el = document.createElement('style');
+    el.id = 'fntFontFaces';
+    document.head.appendChild(el);
+    return el;
+  })();
+  const face = { Regular: 'normal', Italic: 'italic', Bold: 'normal', BoldItalic: 'italic' };
+  const weight = { Regular: '400', Italic: '400', Bold: '700', BoldItalic: '700' };
+  style.textContent = FONT_FACES.flatMap((f) => FONT_STYLES
+    .filter((st) => (inst.byFace[f.key] || []).includes(st))
+    .map((st) => `@font-face{font-family:"${f.stack}";src:url("${state.base}/api/storage/file?args=${encodeURIComponent(`${FONT_DIR}/${f.key}-${st}.ttf`)}");font-style:${face[st]};font-weight:${weight[st]};font-display:swap}`))
+    .join('\n');
+}
+
+async function openFonts() {
+  const dlg = $('#fntDlg');
+  if (!dlg) return;
+  dlg.hidden = false;
+  $('#btnFonts')?.setAttribute('aria-pressed', 'true');
+  await scanInstalledFonts(true);
+  await registerInstalledFontFaces();
+  renderFontList();
+}
+
+function closeFonts() {
+  const dlg = $('#fntDlg');
+  if (dlg) dlg.hidden = true;
+  $('#btnFonts')?.setAttribute('aria-pressed', 'false');
+}
+
+function initFonts() {
+  $('#btnFonts')?.addEventListener('click', () => openFonts());
+  $('#fntDlgClose')?.addEventListener('click', closeFonts);
+  $('#fntDlgDone')?.addEventListener('click', closeFonts);
+  $('#fntDlg')?.addEventListener('click', (e) => { if (e.target.id === 'fntDlg') closeFonts(); });
+
+  const tabColl = $('#fntTabColl');
+  const tabInst = $('#fntTabInst');
+  const setTab = (tab) => {
+    fontsState.tab = tab;
+    tabColl?.setAttribute('aria-selected', String(tab === 'collection'));
+    tabInst?.setAttribute('aria-selected', String(tab === 'installed'));
+    tabColl?.classList.toggle('on', tab === 'collection');
+    tabInst?.classList.toggle('on', tab === 'installed');
+    renderFontList();
+  };
+  tabColl?.addEventListener('click', () => setTab('collection'));
+  tabInst?.addEventListener('click', () => setTab('installed'));
+
+  const search = $('#fntSearch');
+  if (search) {
+    search.addEventListener('input', () => { fontsState.q = search.value; renderFontList(); });
+  }
+  setTab('collection');
+}
+
 function renderLibraryTools() {
   const fav = $('#btnFavOnly');
   if (fav) fav.title = state.favOnly ? t('lib.favOnlyOn') : t('lib.favOnly');
@@ -1777,6 +2034,11 @@ function renderLibraryTools() {
   if (fwd) fwd.title = t('lib.fwd');
   const clr = $('#libSearchClear');
   if (clr) clr.setAttribute('aria-label', t('lib.clear'));
+  const fnt = $('#btnFonts');
+  if (fnt) fnt.title = t('fonts.title');
+  const fs = $('#fntSearch');
+  if (fs) fs.placeholder = t('fonts.search');
+  if (!$('#fntDlg')?.hidden) renderFontList();
 }
 
 /* Filters stay put when you change shelf: if favorites-only is on, the shelf you
@@ -2726,6 +2988,8 @@ function boot() {
     e.preventDefault(); dz.classList.remove('hot');
   }));
   dz.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) doUpload(e.dataTransfer.files); });
+
+  initFonts();
 
   ping().then((up) => { if (up) showView('overview'); else showView('overview'); });
 }

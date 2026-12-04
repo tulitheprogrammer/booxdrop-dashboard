@@ -801,3 +801,34 @@ body.list-view .book .cap span{font-size:11px;color:var(--faint)}
 body.list-view .book::after{content:'›';color:var(--faint);font-size:15px;
   padding-inline-end:4px}
 body.list-view .book:hover::after{color:var(--accent)}
+
+/* ---------------- reading fonts ----------------
+   A face is previewed in its own typeface, so the list doubles as a specimen
+   sheet. Until the installed files are registered as @font-face (see
+   registerInstalledFontFaces) the preview falls back to the serif stack. */
+.fnt-box{width:min(560px,100%)}
+.fnt-note{margin:0;padding:0 16px 10px;font-size:11.5px;line-height:1.5;color:var(--faint)}
+.fnt-tabs{display:flex;gap:4px;padding:0 16px 10px;flex:none}
+.fnt-tab{appearance:none;border:1px solid var(--stroke);background:transparent;color:var(--dim);
+  font:inherit;font-size:11.5px;font-weight:600;padding:5px 12px;border-radius:999px;cursor:pointer;
+  transition:background .12s,color .12s,border-color .12s}
+.fnt-tab:hover{color:var(--text);border-color:rgba(255,255,255,.22)}
+.fnt-tab.on{background:rgba(110,231,255,.14);border-color:rgba(110,231,255,.45);color:var(--text)}
+.fnt-search{margin:0 16px 10px;flex:none}
+.fnt-list{list-style:none;margin:0;padding:0 16px 12px;overflow-y:auto;flex:1;min-height:120px;
+  display:flex;flex-direction:column;gap:2px}
+.fnt-row{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.05)}
+.fnt-row:last-child{border-bottom:none}
+.fnt-meta{min-width:0;flex:1}
+.fnt-name{font-size:16px;line-height:1.25;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fnt-desc{font-size:11.5px;line-height:1.45;color:var(--faint);margin-top:2px}
+.fnt-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.fnt-badge{font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:var(--dim)}
+.fnt-badge.heb{background:rgba(110,231,255,.16);color:rgba(110,231,255,.95)}
+.fnt-partial{font-size:10px;color:rgba(255,190,110,.9)}
+.fnt-row .btn{flex:none;font-size:11.5px;padding:6px 12px;min-width:82px;justify-content:center}
+.fnt-have .fnt-name{color:rgba(150,240,190,.95)}
+.fnt-remove{color:rgba(255,150,150,.9)}
+.fnt-empty{padding:26px 8px;text-align:center;font-size:12px;color:var(--faint)}
+.fnt-status{font-size:11px;color:var(--faint);align-self:center}
