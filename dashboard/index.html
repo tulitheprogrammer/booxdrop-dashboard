@@ -61,15 +61,21 @@
     <div class="side-shelf" id="sideShelf" hidden>
       <div class="side-shelf-label" data-i18n="lib.shelfActions">Shelf</div>
       <b class="side-shelf-name" id="sideShelfName"></b>
-      <div class="side-shelf-acts">
-        <button id="btnSideNewShelf" class="side-act" title="New shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <!-- One cube: every action here acts on the shelf above it, so they share
+           a single container, graphic weight and animation instead of reading as
+           four unrelated buttons. -->
+      <div class="act-cube" role="group" aria-labelledby="sideShelfName">
+        <button id="btnSideNewShelf" class="act" title="New shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </button>
-        <button id="btnSideSubShelf" class="side-act" title="Sub-shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h6a2 2 0 0 1 2 2v12a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 9h-4a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H20z"/><path d="M17 5v4M15 7h4"/></svg>
+        <button id="btnSideSubShelf" class="act" title="Sub-shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 5h6a2 2 0 0 1 2 2v12a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 9h-4a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H20z"/><path d="M17 5v4M15 7h4"/></svg>
         </button>
-        <button id="btnSideDelShelf" class="side-act danger" title="Delete shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/></svg>
+        <button id="btnSideRenameShelf" class="act" title="Rename shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4 16.5z"/><path d="M13.5 7 17 10.5"/></svg>
+        </button>
+        <button id="btnSideDelShelf" class="act danger" title="Delete shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/></svg>
         </button>
       </div>
     </div>
@@ -175,10 +181,6 @@
       <div class="panel">
         <div class="lib-head">
           <div class="lib-crumb" id="libCrumb"></div>
-          <button class="btn" id="btnNewShelf">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            <span data-i18n="lib.newShelf">New shelf</span>
-          </button>
         </div>
         <div class="chips" id="shelves"></div>
         <div class="books" id="books">
@@ -262,6 +264,26 @@
       <div class="picker-f">
         <button class="btn" id="shelfDlgCancel" data-i18n="btn.cancel">Cancel</button>
         <button class="btn primary" id="shelfDlgCreate" data-i18n="lib.create">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- rename shelf -->
+  <div id="renDlg" class="picker" hidden>
+    <div class="picker-box shelf-box" role="dialog" aria-modal="true" aria-labelledby="renDlgTitle">
+      <div class="picker-h">
+        <h3 id="renDlgTitle" data-i18n="lib.renameShelf">Rename shelf</h3>
+        <button class="picker-x" id="renDlgClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="shelf-body">
+        <label for="renName" data-i18n="lib.shelfName">Shelf name</label>
+        <input id="renName" class="shelf-input" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="picker-f">
+        <button class="btn" id="renDlgCancel" data-i18n="btn.cancel">Cancel</button>
+        <button class="btn primary" id="renDlgGo" data-i18n="lib.rename">Rename</button>
       </div>
     </div>
   </div>

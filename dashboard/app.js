@@ -252,8 +252,17 @@ async function postJSON(path, body) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
-  const j = await r.json();
+  // Some failures carry a useful message in the body (a duplicate shelf name
+  // arrives as 417 with "exist same name bookshelf"), so read it before
+  // falling back to the bare status.
+  let j = null;
+  try { j = await r.json(); } catch { /* not JSON */ }
+  if (!r.ok) {
+    const msg = (j && (j.message || j.error)) || `${r.status} ${r.statusText}`;
+    const err = new Error(msg);
+    err.status = r.status;
+    throw err;
+  }
   if (j && j.successful === false) throw new Error(j.message || 'request failed');
   return j;
 }
@@ -978,10 +987,66 @@ function renderSideShelf() {
     sub.disabled = !isReal;
     sub.title = isReal ? t('lib.subShelf') : t('lib.subShelfNeedsShelf');
   }
+  const ren = $('#btnSideRenameShelf');
+  if (ren) {
+    ren.disabled = !isReal;
+    ren.title = isReal ? t('lib.renameShelf') : t('lib.renameNeedsShelf');
+  }
   const del = $('#btnSideDelShelf');
   if (del) {
     del.disabled = !isReal;
     del.title = isReal ? t('lib.deleteShelf') : t('lib.deleteNeedsShelf');
+  }
+}
+
+/* ---------------- rename shelf ---------------- */
+let pendingRename = null;
+
+function openRenameDialog(shelf) {
+  if (!shelf) return;
+  pendingRename = shelf;
+  const input = $('#renName');
+  if (input) {
+    input.value = shelf.name;
+    input.select();
+  }
+  $('#renDlg').hidden = false;
+  setTimeout(() => $('#renName')?.focus(), 30);
+}
+
+function closeRenameDialog() {
+  const el = $('#renDlg');
+  if (el) el.hidden = true;
+  pendingRename = null;
+}
+
+async function confirmRenameShelf() {
+  const shelf = pendingRename;
+  const input = $('#renName');
+  const name = (input?.value || '').trim();
+  if (!shelf) return;
+  if (!name) {
+    toast(t('lib.renameEmpty'), 'err');
+    return;
+  }
+  if (name === shelf.name) { closeRenameDialog(); return; }
+
+  const go = $('#renDlgGo');
+  if (go) go.disabled = true;
+  try {
+    await renameShelf(shelf.uid, name);
+    closeRenameDialog();
+    toast(t('lib.renamed', { name }), 'ok');
+    // Reflect it locally so the strip and panel update without waiting.
+    shelf.name = name;
+    renderShelves();
+    renderCrumb();
+    renderSideShelf();
+    loadLibrary(true).catch(() => {});
+  } catch (e) {
+    toast(t('lib.renameFail', { err: (e && e.message) || '' }), 'err');
+  } finally {
+    if (go) go.disabled = false;
   }
 }
 
@@ -1023,20 +1088,27 @@ function renderCrumb() {
     b.onclick = () => focusShelf(c.uid);
     el.appendChild(b);
   });
-  const sep = Object.assign(document.createElement('span'), { className: 'crumb-sep', textContent: '›' });
-  el.appendChild(sep);
-  const add = document.createElement('button');
-  add.className = 'crumb crumb-add';
-  add.textContent = '+ ' + t('lib.subShelf');
-  add.onclick = () => openShelfDialog(shelf.uid);
-  el.appendChild(add);
+  // Navigation only — every shelf action lives in the sidebar panel now, so it
+  // is not duplicated up here.
+}
 
-  const del = document.createElement('button');
-  del.className = 'crumb crumb-del';
-  del.title = t('lib.deleteShelf');
-  del.textContent = t('lib.deleteShelf');
-  del.onclick = () => removeShelf(shelf);
-  el.appendChild(del);
+/* Rename a shelf. The endpoint wants the shelf id twice — `idString` and
+   `file` — plus the new `name`; omitting `file` reports success and does
+   nothing, the same trap as delete. */
+async function renameShelf(uid, name) {
+  try {
+    const r = await postJSON('/api/library/rename', { idString: uid, file: uid, name });
+    if (!r || r.successful === false) throw new Error((r && r.message) || 'rename failed');
+  } catch (e) {
+    // The device rejects a duplicate name rather than overwriting it, and says
+    // so as "exist same name bookshelf" — turn that into something readable.
+    if (/exist same name/i.test(String(e && e.message))) {
+      throw new Error(t('lib.renameExists'));
+    }
+    throw e;
+  }
+  invalidateLibrary();
+  return true;
 }
 
 /* The chip strip order, as the user sees it: pseudo shelves removed. Returns
@@ -1889,6 +1961,8 @@ function boot() {
       renderShelves();
       renderCrumb();
     }
+    // The sidebar panel holds translated labels and tooltips.
+    renderSideShelf();
     // setConn was called with a translated label, so re-run the health check to
     // repaint it in the new language instead of leaving the old text.
     ping().catch(() => setConn(false));
@@ -1902,6 +1976,22 @@ function boot() {
     const uid = state.shelf;
     if (uid && uid !== 'all' && uid !== 'noshelf' && uid !== 'folder') openShelfDialog(uid);
   };
+  const sideRen = $('#btnSideRenameShelf');
+  if (sideRen) sideRen.onclick = () => {
+    const shelf = (state.shelves || []).find((s) => s.uid === state.shelf);
+    if (shelf) openRenameDialog(shelf);
+  };
+  const renClose = $('#renDlgClose');
+  if (renClose) renClose.onclick = closeRenameDialog;
+  const renCancel = $('#renDlgCancel');
+  if (renCancel) renCancel.onclick = closeRenameDialog;
+  const renBox = $('#renDlg');
+  if (renBox) renBox.onclick = (e) => { if (e.target === renBox) closeRenameDialog(); };
+  const renGo = $('#renDlgGo');
+  if (renGo) renGo.onclick = confirmRenameShelf;
+  const renInput = $('#renName');
+  if (renInput) renInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); confirmRenameShelf(); } };
+
   const sideDel = $('#btnSideDelShelf');
   if (sideDel) sideDel.onclick = () => {
     const shelf = (state.shelves || []).find((s) => s.uid === state.shelf);
@@ -1974,6 +2064,8 @@ function boot() {
     if (branchPop && e.key === 'Escape') { e.stopPropagation(); closeBranchPop(); }
     const dd = $('#delDlg');
     if (dd && !dd.hidden && e.key === 'Escape') { e.stopPropagation(); closeDelDialog(); }
+    const rd = $('#renDlg');
+    if (rd && !rd.hidden && e.key === 'Escape') { e.stopPropagation(); closeRenameDialog(); }
   }, true);
   document.addEventListener('mousedown', (e) => {
     if (branchPop && !branchPop.contains(e.target) && !e.target.closest?.('.chip-plus')) {

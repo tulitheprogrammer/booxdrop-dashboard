@@ -169,10 +169,6 @@ h1{font-size:25px;margin:0;letter-spacing:-.4px;font-weight:680}
 .crumb:hover{color:var(--text);background:var(--panel-2)}
 .crumb:last-of-type{color:var(--text);font-weight:600}
 .crumb-sep{flex:none;color:var(--faint);opacity:.55;font-size:11px}
-.crumb-add{color:var(--accent);opacity:.9}
-.crumb-add:hover{background:rgba(110,231,255,.1)}
-.crumb-del{color:#ff8a8a;opacity:.75;margin-inline-start:auto}
-.crumb-del:hover{background:rgba(255,90,90,.12);color:#ff6b6b;opacity:1}
 .lib-head .btn{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 11px}
 
 /* a shelf with sub-shelves gets a "+" that opens them in a popup */
@@ -625,21 +621,28 @@ body.basic .nav button[hidden]{display:none}
   max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .beacon-folder:empty{display:none}
 
-/* shelf actions in the sidebar, mirroring the library header */
+/* Shelf actions: one cube, not four loose buttons. They are the same context —
+   everything here acts on the shelf named directly above — so they share a
+   single tray, uniform icon weight, and one motion language. */
 .side-shelf{margin:0 0 10px;padding:11px 12px 12px;border-radius:11px;
-  background:var(--panel);border:1px solid var(--stroke)}
+  background:var(--panel);border:1px solid var(--stroke);
+  transition:border-color .18s,background .18s}
+.side-shelf:focus-within{border-color:rgba(110,231,255,.3)}
 .side-shelf-label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;
   color:var(--faint);margin-bottom:5px}
 .side-shelf-name{display:block;font-size:12.5px;font-weight:650;color:var(--text);
   margin-bottom:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.side-shelf-acts{display:flex;gap:6px}
-.side-act{flex:1;display:flex;align-items:center;justify-content:center;
-  height:30px;border-radius:8px;cursor:pointer;
-  background:var(--panel-2);border:1px solid var(--stroke);color:var(--dim);
-  transition:.14s}
-.side-act svg{width:15px;height:15px}
-.side-act:hover:not(:disabled){background:rgba(110,231,255,.13);color:var(--accent);
-  border-color:rgba(110,231,255,.32)}
-.side-act.danger:hover:not(:disabled){background:rgba(255,107,129,.14);color:#ff9aa8;
-  border-color:rgba(255,107,129,.4)}
-.side-act:disabled{opacity:.34;cursor:not-allowed}
+
+.act-cube{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
+  padding:1px;border-radius:9px;overflow:hidden;
+  background:var(--stroke);border:1px solid var(--stroke)}
+.act{display:flex;align-items:center;justify-content:center;height:31px;
+  background:rgba(255,255,255,.03);border:0;cursor:pointer;color:var(--dim);
+  transition:background .16s,color .16s,transform .16s}
+.act svg{width:15px;height:15px;transition:transform .22s cubic-bezier(.2,.9,.3,1.4)}
+.act:hover:not(:disabled){background:rgba(110,231,255,.14);color:var(--accent)}
+.act:hover:not(:disabled) svg{transform:scale(1.14)}
+.act:active:not(:disabled){background:rgba(110,231,255,.22);transform:scale(.94)}
+.act.danger:hover:not(:disabled){background:rgba(255,107,129,.15);color:#ff9aa8}
+.act:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
+.act:disabled{opacity:.3;cursor:not-allowed}
