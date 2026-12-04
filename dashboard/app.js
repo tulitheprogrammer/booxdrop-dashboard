@@ -1020,7 +1020,6 @@ function recordHistory(uid) {
 /* Navigate because the user asked to, recording a history entry. */
 function navigateToShelf(uid) {
   if (!shelfExists(uid)) return;
-  if (uid !== state.shelf) resetFilters();
   setFocusedShelf(uid);
   recordHistory(uid);
   loadShelf();
@@ -1033,7 +1032,6 @@ function navStep(delta) {
   if (i < 0 || i >= navHistory.length) return;
   const uid = navHistory[i];
   navIndex = i;
-  if (uid !== state.shelf) resetFilters();
   setFocusedShelf(uid);
   loadShelf();
   renderNav();
@@ -1677,35 +1675,34 @@ function coverFor(b) {
 }
 
 /* ---------------- favorites, filtering, view mode ----------------
-   Favorites are local to this dashboard: the device has no per-book flag to
-   write to, and inventing one server-side would be lost on the next scan. */
-const FAV_KEY = 'boox.favorites';
+   A book is a favorite when the device says so: every book record carries
+   metadata.favorite, which is the same flag the BOOX library shows. Reading it
+   keeps this in step with the device instead of inventing a second list.
 
-function favSet() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
-    return new Set(Array.isArray(raw) ? raw : []);
-  } catch { return new Set(); }
+   Note the one-way limitation: EasyTransfer exposes library create/delete/move/
+   rename/upload only — its action set has no favourite writer — so the star can
+   reflect the device but not change it. toggling is refused with an explanation
+   rather than faking a change that the next refresh would silently undo. */
+function isFavorite(book) {
+  if (!book) return false;
+  const m = book.metadata || {};
+  return m.favorite === 1 || m.favorite === true;
 }
 
-function isFavorite(path) {
-  return !!path && favSet().has(path);
+function favoritesWriteable() {
+  return false;
 }
 
-function toggleFavorite(path) {
-  if (!path) return false;
-  const set = favSet();
-  const on = !set.has(path);
-  if (on) set.add(path); else set.delete(path);
-  try { localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch { /* quota */ }
-  return on;
+function toggleFavorite() {
+  toast(t('toast.favReadOnly'), 'err');
+  return false;
 }
 
 /* The books that survive the current filters, in shelf order. */
 function visibleBooks() {
   const q = (state.search || '').trim().toLowerCase();
   let list = state.books || [];
-  if (state.favOnly) list = list.filter((b) => isFavorite(b.metadata?._id));
+  if (state.favOnly) list = list.filter((b) => isFavorite(b));
   if (q) {
     list = list.filter((b) => {
       const name = (b.name || '').toLowerCase();
@@ -1733,9 +1730,11 @@ function renderLibraryTools() {
   if (clr) clr.setAttribute('aria-label', t('lib.clear'));
 }
 
-/* Filters belong to the shelf you are looking at: switching shelf starts clean
-   rather than silently hiding books in a view you just opened. */
-function resetFilters() {
+/* Filters stay put when you change shelf: if favorites-only is on, the shelf you
+   switch to shows its own favorites rather than quietly dropping the filter.
+   Search is kept too, so the same term can be carried across shelves; the clear
+   button is the explicit way out. */
+function clearFilters() {
   state.search = '';
   state.favOnly = false;
   const el = $('#libSearch');
@@ -1744,6 +1743,7 @@ function resetFilters() {
   if (clear) clear.hidden = true;
   const fav = $('#btnFavOnly');
   if (fav) { fav.classList.remove('on'); fav.setAttribute('aria-pressed', 'false'); }
+  applyFilters();
 }
 
 function applyFilters() {
@@ -1760,6 +1760,8 @@ function applyFilters() {
     el.hidden = !keep;
     if (keep) shown++;
   });
+  const clearBtn = $('#libSearchClear');
+  if (clearBtn) clearBtn.hidden = !(state.favOnly || (state.search || '').trim());
   const note = $('#libFilterNote');
   if (note) {
     const filtering = state.favOnly || (state.search || '').trim();
@@ -1769,11 +1771,14 @@ function applyFilters() {
   if (!shown) {
     let empty = grid.querySelector('.filter-empty');
     if (!empty) {
-      empty = emptyBox(t('lib.noMatches'));
-      empty.classList.add('filter-empty');
-      grid.appendChild(empty);
+      // emptyBox returns markup, so wrap it before touching it as a node.
+      const wrap = document.createElement('div');
+      wrap.innerHTML = emptyBox(t('lib.noMatches'));
+      empty = wrap.firstElementChild;
+      empty?.classList.add('filter-empty');
+      if (empty) grid.appendChild(empty);
     }
-    empty.hidden = false;
+    if (empty) empty.hidden = false;
   } else {
     grid.querySelector('.filter-empty')?.remove();
   }
@@ -1819,28 +1824,22 @@ function makeBookCard(b) {
     // Star sits on the cover; the context menu offers the same toggle so a list
     // row can be starred without hunting for the badge.
     const star = document.createElement('button');
-    star.className = 'star' + (isFavorite(bookPath) ? ' on' : '');
+    const fav = isFavorite(b);
+    star.className = 'star' + (fav ? ' on' : '');
     star.type = 'button';
-    star.title = t('lib.favorite');
-    star.setAttribute('aria-pressed', isFavorite(bookPath) ? 'true' : 'false');
+    star.title = fav ? t('lib.favoriteOn') : t('lib.favoriteReadOnly');
+    star.setAttribute('aria-pressed', fav ? 'true' : 'false');
     star.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.6 9.7l5.8-.8z"/></svg>';
     star.onclick = (e) => {
       e.stopPropagation();
-      const on = toggleFavorite(bookPath);
-      star.classList.toggle('on', on);
-      star.setAttribute('aria-pressed', on ? 'true' : 'false');
-      if (state.favOnly) applyFilters();
+      toggleFavorite();
     };
     el.querySelector('.cover').appendChild(star);
 
     // Right-click (and long-press) toggles the same favorite flag.
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      const on = toggleFavorite(bookPath);
-      star.classList.toggle('on', on);
-      star.setAttribute('aria-pressed', on ? 'true' : 'false');
-      toast(on ? t('toast.favAdded') : t('toast.favRemoved'), on ? 'ok' : 'info');
-      if (state.favOnly) applyFilters();
+      toggleFavorite();
     });
 
     el.onclick = () => {
@@ -1885,7 +1884,13 @@ function appendBooks(list) {
 function renderBooks() {
   const grid = $('#books');
   grid.innerHTML = '';
-  if (!state.books.length) { grid.innerHTML = emptyBox(t('lib.empty')); return; }
+  if (!state.books.length) {
+    // When a filter is active, applyFilters decides what message fits.
+    grid.innerHTML = (state.favOnly || (state.search || '').trim())
+      ? '' : emptyBox(t('lib.empty'));
+    applyFilters();
+    return;
+  }
   const frag = document.createDocumentFragment();
   state.books.forEach((b) => frag.appendChild(makeBookCard(b)));
   grid.appendChild(frag);
@@ -2358,8 +2363,16 @@ function boot() {
   const searchClear = $('#libSearchClear');
   if (searchClear) searchClear.onclick = () => {
     const el = $('#libSearch');
-    if (el) { el.value = ''; el.focus(); }
+    const hadFav = state.favOnly;
     state.search = '';
+    if (el) el.value = '';
+    if (hadFav) {
+      // An X on a filter that is partly favorites-only should clear that too,
+      // otherwise the grid stays filtered with an empty search box.
+      state.favOnly = false;
+      const fav = $('#btnFavOnly');
+      if (fav) { fav.classList.remove('on'); fav.setAttribute('aria-pressed', 'false'); }
+    }
     searchClear.hidden = true;
     applyFilters();
   };

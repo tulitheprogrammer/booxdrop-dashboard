@@ -770,6 +770,9 @@ body.list-view .lib-tool .ico-list{display:block}
 /* ---------------- list view ---------------- */
 body.list-view #books{display:flex;flex-direction:column;gap:4px;
   grid-template-columns:none}
+/* [hidden] must win over the display below, which otherwise keeps filtered-out
+   rows on screen (the UA rule loses to a class selector). */
+.book[hidden]{display:none!important}
 body.list-view .book{display:grid;grid-template-columns:34px 1fr auto;
   align-items:center;gap:11px;padding:7px 10px;border-radius:9px;
   background:rgba(255,255,255,.025);border:1px solid transparent}
