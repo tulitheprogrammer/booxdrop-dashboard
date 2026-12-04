@@ -102,6 +102,7 @@ i18n.register({
       'lib.delKeepSafe': 'Файлы не удаляются — только сама полка.',
       'lib.deleted': 'Удалена «{name}»',
       'lib.deleteFail': 'Не удалось удалить полку: {err}',
+      'btn.close': 'Закрыть',
       'btn.cancel': 'Отмена',
       'lib.browseFolder': 'Открыть папку…',
       'lib.empty': 'На этой полке нет книг',

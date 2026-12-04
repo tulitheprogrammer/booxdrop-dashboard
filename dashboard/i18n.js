@@ -65,6 +65,9 @@
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => {
       el.placeholder = t(el.dataset.i18nPh);
     });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+      el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+    });
 
     // the toggle advertises the next language in the cycle
     const label = document.getElementById('langLabel');

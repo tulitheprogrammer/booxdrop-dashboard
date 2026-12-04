@@ -866,10 +866,18 @@ function makeChip(c) {
       e.dataTransfer.dropEffect = copying ? 'copy' : 'move';
       b.classList.toggle('chip-copy', copying);
       b.classList.add('chip-hot');
+      setChipCopyBadge(b, copying);
+      chipUnderPointer = b;
     });
-    b.addEventListener('dragleave', () => {
+    // dragleave also fires when the pointer crosses onto a child of the chip
+    // (the count <em>, the "+" span), which would strip the highlight while the
+    // pointer is still over the chip. Ignore those.
+    b.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget && b.contains(e.relatedTarget)) return;
+      if (chipUnderPointer === b) chipUnderPointer = null;
       b.classList.remove('chip-hot');
       b.classList.remove('chip-copy');
+      setChipCopyBadge(b, false);
     });
     b.addEventListener('drop', async (e) => {
       if (!isItemDrag(e.dataTransfer)) return;
@@ -877,6 +885,8 @@ function makeChip(c) {
       e.stopPropagation();
       b.classList.remove('chip-hot');
       b.classList.remove('chip-copy');
+      setChipCopyBadge(b, false);
+      if (chipUnderPointer === b) chipUnderPointer = null;
       let paths = [];
       try { paths = JSON.parse(e.dataTransfer.getData('application/x-boox-item') || '[]'); } catch { /* ignore */ }
       if (!paths.length) return;
@@ -2521,6 +2531,27 @@ function isItemDrag(dt) {
   return types.includes('application/x-boox-item');
 }
 
+/* A "+" marker on the chip under the pointer while ⌘/Ctrl is held, so the copy
+   intent is visible before the drop rather than only after it. */
+function setChipCopyBadge(chip, on) {
+  let badge = chip.querySelector('.chip-copy-badge');
+  if (!on) {
+    if (badge) badge.remove();
+    return;
+  }
+  if (!badge) {
+    badge = document.createElement('span');
+    badge.className = 'chip-copy-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = '+';
+    chip.appendChild(badge);
+  }
+}
+
+/* The chip the pointer is currently over, so a modifier press that happens
+   mid-drag can repaint the right chip without waiting for the next dragover. */
+let chipUnderPointer = null;
+
 /* WebKit reports modifier keys unreliably on 'drop' (often not at all), so the
    ⌘/Ctrl state is latched on every dragover and read back on drop. A release of
    the key mid-drag is honoured by the next dragover, which fires continuously. */
@@ -2544,15 +2575,22 @@ function modifierKeyDown() {
 const modifierKeyState = { meta: false, ctrl: false };
 
 function syncModifierKey(e) {
-  const meta = !!e.metaKey, ctrl = !!e.ctrlKey;
-  if (modifierKeyState.meta !== meta) {
-    modifierKeyState.meta = meta;
-    dragModifier.copy = meta || modifierKeyState.ctrl;
-  }
-  if (modifierKeyState.ctrl !== ctrl) {
-    modifierKeyState.ctrl = ctrl;
-    dragModifier.copy = meta || ctrl;
-  }
+  const before = dropIsCopy(null);
+  modifierKeyState.meta = !!e.metaKey;
+  modifierKeyState.ctrl = !!e.ctrlKey;
+  dragModifier.copy = modifierKeyState.meta || modifierKeyState.ctrl;
+  if (before !== dropIsCopy(null)) repaintCopyCue();
+}
+
+/* Pressing or releasing ⌘ mid-drag happens between dragovers (WebKit stops
+   firing them while a modifier changes). Repaint the chip already under the
+   pointer so the "+" and the highlight still track the key live. */
+function repaintCopyCue() {
+  const chip = chipUnderPointer;
+  if (!chip || !document.body.classList.contains('dragging-book')) return;
+  const copying = dropIsCopy(null);
+  chip.classList.toggle('chip-copy', copying);
+  setChipCopyBadge(chip, copying);
 }
 
 function activeDest() {

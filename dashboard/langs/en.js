@@ -113,6 +113,7 @@ i18n.register({
       'lib.delKeepSafe': 'No files are deleted — only the shelf itself.',
       'lib.deleted': 'Deleted “{name}”',
       'lib.deleteFail': 'Could not delete shelf: {err}',
+      'btn.close': 'Close',
       'btn.cancel': 'Cancel',
       'lib.browseFolder': 'Browse folder…',
       'lib.empty': 'No books on this shelf',

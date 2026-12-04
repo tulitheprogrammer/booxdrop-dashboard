@@ -106,6 +106,7 @@ i18n.register({
       'lib.delKeepSafe': 'שום קובץ לא נמחק — רק המדף עצמו.',
       'lib.deleted': 'נמחק “{name}”',
       'lib.deleteFail': 'לא ניתן למחוק מדף: {err}',
+      'btn.close': 'סגור',
       'btn.cancel': 'ביטול',
       'lib.browseFolder': 'עיין בתיקייה…',
       'lib.empty': 'אין ספרים במדף הזה',

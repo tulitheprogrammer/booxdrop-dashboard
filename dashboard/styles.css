@@ -706,6 +706,15 @@ body.dragging-book .drop-icon{animation-duration:1.1s;opacity:1}
   border-color:#7ef0a8!important;color:#7ef0a8!important;
   box-shadow:0 0 0 1px #7ef0a8,0 4px 16px -4px rgba(126,240,168,.6)!important}
 .chip-copy.chip-hot em{color:#7ef0a8}
+/* "+" badge: makes the ⌘/Ctrl copy intent visible before the drop, not only
+   after it. Anchored to the chip so it rides the existing hover transform. */
+.chip-copy-badge{position:absolute;top:-7px;right:-7px;width:17px;height:17px;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;
+  background:#7ef0a8;color:#04241a;font-size:12px;font-weight:800;line-height:1;
+  box-shadow:0 1px 4px rgba(0,0,0,.45);pointer-events:none;
+  animation:chipBadgeIn .13s ease-out}
+@keyframes chipBadgeIn{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+.chip{position:relative}
 .drop-icon{width:30px;height:30px;color:var(--accent);opacity:.85;
   animation:dropFloat 3.2s ease-in-out infinite}
 @keyframes dropFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
