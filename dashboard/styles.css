@@ -701,6 +701,11 @@ body.dragging-book .drop-icon{animation-duration:1.1s;opacity:1}
   border-color:var(--accent)!important;color:var(--accent)!important;
   transform:scale(1.06);box-shadow:0 0 0 1px var(--accent),0 4px 16px -4px rgba(110,231,255,.6)}
 .chip-hot em{color:var(--accent)}
+/* ⌘/Ctrl copy: green reads as "duplicate", telling it apart from the move above */
+.chip-copy.chip-hot{background:rgba(126,240,168,.2)!important;
+  border-color:#7ef0a8!important;color:#7ef0a8!important;
+  box-shadow:0 0 0 1px #7ef0a8,0 4px 16px -4px rgba(126,240,168,.6)!important}
+.chip-copy.chip-hot em{color:#7ef0a8}
 .drop-icon{width:30px;height:30px;color:var(--accent);opacity:.85;
   animation:dropFloat 3.2s ease-in-out infinite}
 @keyframes dropFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}

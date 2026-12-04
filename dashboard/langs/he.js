@@ -187,8 +187,13 @@ i18n.register({
       'beacon.dropToMove': 'גרור לכאן כדי להעביר',
       'beacon.dropToShelf': 'הוסף למדף הזה',
       'toast.moving': 'מעביר {n} קבצים אל {dest}…',
+      'toast.copying': 'מעתיק {n} אל {dest}…',
+      'toast.copied': 'הועתקו {n} אל {dest}',
+      'toast.copyFail': 'ההעתקה נכשלה ({n}): {err}',
+      'toast.moveNeedsSource': 'פתח תחילה את המדף שהספרים נמצאים בו כדי להעביר אותם',
       'toast.moved': 'הועברו {n} קבצים אל {dest}',
       'toast.moveFail': '{n} העברות נכשלו: {err}',
+      'toast.sameShelf': 'כבר במדף הזה',
       'toast.alreadyHere': '{n} קבצים כבר נמצאים בתיקייה הזו',
   },
 });

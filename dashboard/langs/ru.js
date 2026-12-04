@@ -177,8 +177,13 @@ i18n.register({
       'beacon.dropToMove': 'Перетащите сюда, чтобы переместить',
       'beacon.dropToShelf': 'Добавить на эту полку',
       'toast.moving': 'Перемещение файлов ({n}) в {dest}…',
+      'toast.copying': 'Копирование {n} в {dest}…',
+      'toast.copied': 'Скопировано {n} в {dest}',
+      'toast.copyFail': 'Не удалось скопировать {n}: {err}',
+      'toast.moveNeedsSource': 'Сначала откройте полку, где лежат книги, чтобы их можно было переместить',
       'toast.moved': 'Перемещено файлов: {n} в {dest}',
       'toast.moveFail': 'Не удалось переместить ({n}): {err}',
+      'toast.sameShelf': 'Уже на этой полке',
       'toast.alreadyHere': 'Файлы ({n}) уже находятся в этой папке',
   },
 });

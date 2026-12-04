@@ -198,8 +198,13 @@ i18n.register({
       'beacon.dropToMove': 'Drop to move here',
       'beacon.dropToShelf': 'Add to this shelf',
       'toast.moving': 'Moving {n} file(s) to {dest}…',
+      'toast.copying': 'Copying {n} to {dest}…',
+      'toast.copied': 'Copied {n} to {dest}',
+      'toast.copyFail': 'Could not copy {n}: {err}',
+      'toast.moveNeedsSource': 'Open the shelf the books are on first, so they can be moved',
       'toast.moved': 'Moved {n} file(s) to {dest}',
       'toast.moveFail': '{n} move(s) failed: {err}',
+      'toast.sameShelf': 'Already on this shelf',
       'toast.alreadyHere': '{n} file(s) are already in this folder',
   },
 });

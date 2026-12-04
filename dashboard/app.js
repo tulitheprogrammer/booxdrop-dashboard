@@ -307,6 +307,30 @@ async function addToShelf(paths, shelfUid) {
     },
   });
 }
+
+/* Take books OUT of one shelf and into another.
+
+   The endpoint keys `selectedMap` by the shelf the books are leaving: a `null`
+   key means "not on any shelf, just associate" (which is what addToShelf does,
+   and why it duplicates rather than moves), while a real shelf id removes them
+   from that shelf before filing the rest. Verified against the device: with the
+   null key the book ended up on both shelves; with the source key it left the
+   source. Without a known source, `overwrite` is the safe answer. */
+async function moveBetweenShelves(paths, toUid, fromUid) {
+  if (!paths || !paths.length) return null;
+  if (!fromUid || fromUid === 'all' || fromUid === 'noshelf' || fromUid === 'folder') {
+    return { overwrite: true };
+  }
+  return postJSON('/api/library/move', {
+    library: toUid === 'noshelf' ? null : { idString: toUid },
+    force: true,
+    map: {
+      selectedMap: {
+        [fromUid]: { count: 0, selectedAllMode: false, selectedList: paths },
+      },
+    },
+  });
+}
 const safeJSON = (t) => { try { return JSON.parse(t); } catch { return t; } };
 
 /* ---------------- views ---------------- */
@@ -833,31 +857,52 @@ function makeChip(c) {
       if (!isItemDrag(e.dataTransfer)) return;
       e.preventDefault();
       e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
+      // Dropping files into a shelf is a move; hold ⌘ (or Ctrl) to copy.
+      const copying = e.metaKey || e.ctrlKey;
+      e.dataTransfer.dropEffect = copying ? 'copy' : 'move';
+      b.classList.toggle('chip-copy', copying);
       b.classList.add('chip-hot');
     });
-    b.addEventListener('dragleave', () => b.classList.remove('chip-hot'));
+    b.addEventListener('dragleave', () => {
+      b.classList.remove('chip-hot');
+      b.classList.remove('chip-copy');
+    });
     b.addEventListener('drop', async (e) => {
       if (!isItemDrag(e.dataTransfer)) return;
       e.preventDefault();
       e.stopPropagation();
       b.classList.remove('chip-hot');
+      b.classList.remove('chip-copy');
       let paths = [];
       try { paths = JSON.parse(e.dataTransfer.getData('application/x-boox-item') || '[]'); } catch { /* ignore */ }
       if (!paths.length) return;
+      const copying = e.metaKey || e.ctrlKey;
       const label = c.name;
+      // Dropping onto the shelf you are already in is a no-op; a move here
+      // would remove and re-add the same books for nothing.
+      if (!copying && c.uid === state.shelf) {
+        toast(t('toast.sameShelf'), 'info');
+        return;
+      }
       const el = $('#sideShelf');
       el?.classList.add('working');
-      toast(t('toast.moving', { n: paths.length, dest: label }), 'info');
+      toast(t(copying ? 'toast.copying' : 'toast.moving', { n: paths.length, dest: label }), 'info');
       try {
-        await addToShelf(paths, c.uid);
+        if (copying) {
+          // Associate without disturbing the shelf they are already on.
+          await addToShelf(paths, c.uid);
+        } else {
+          // Default: they leave the shelf they came from.
+          const r = await moveBetweenShelves(paths, c.uid, state.shelf);
+          if (r && r.overwrite) toast(t('toast.moveNeedsSource'), 'err');
+        }
         invalidateLibrary();
-        toast(t('toast.moved', { n: paths.length, dest: label }), 'ok');
+        toast(t(copying ? 'toast.copied' : 'toast.moved', { n: paths.length, dest: label }), 'ok');
         el?.classList.add('done');
         setTimeout(() => el?.classList.remove('done'), 900);
         refreshFocused();
       } catch (err) {
-        toast(t('toast.moveFail', { n: paths.length, err: (err && err.message) || '' }), 'err');
+        toast(t(copying ? 'toast.copyFail' : 'toast.moveFail', { n: paths.length, err: (err && err.message) || '' }), 'err');
       } finally {
         el?.classList.remove('working');
       }
