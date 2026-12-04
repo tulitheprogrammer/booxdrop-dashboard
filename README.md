@@ -26,6 +26,8 @@ over your local network.
 - **Media** — category chips (Recent / Documents / Images / Music / Video / Downloads) with thumbnails
 - **Transfer** — drag-and-drop or file picker, per-file progress, uploads to the current folder
 - **Reader** — read PDF and EPUB in-app, with RTL/LTR awareness
+- **Reading fonts** — install OFL-licensed e-ink typefaces from [nicoverbruggen/ebook-fonts](https://github.com/nicoverbruggen/ebook-fonts) straight into `/sdcard/Fonts`, where NeoReader and KOReader both pick them up
+- **Shelves** — create, rename, nest and delete; drag a book onto a shelf to move it, hold ⌘ to copy it
 
 ### Screenshots
 
@@ -482,6 +484,44 @@ card when empty.
 
 **8. The WebSocket (`ws://<host>:8085/`) accepts connections but does not answer
 ad-hoc frames** on this firmware, so HTTP is the reliable path.
+
+**9. Favorites cannot be written over HTTP.** Starring a book on the device sets
+`metadata.favorite`, which the tree and book-list responses both expose — so the
+dashboard can *read* it. Nothing in the server can *set* it. The complete route
+table recovered from the EasyTransfer dex (`route/library/LibraryRouteKt`,
+cross-checked against `classes5.dex`) is the authority here:
+
+```
+library/delete      library/rename      library/shelf/move      library/upload
+media/list          storage/{check,delete,directory,directory/copy,directory/delete,
+                    directory/move,directory/tree,download,file/copy,file/move,
+                    rename,sdcard,thumbnail,upload}
+note/{backup,backup/download,create,delete,download,folder/move,folder/tree,move,rename}
+clipboard/{read,write}   devices/getSN   server/connection   ws/room/create
+```
+
+There is no favourite, metadata or rating route at all. The action list on the
+device side is equally closed: `CreateLibrary, DeleteLibrary, RenameLibrary,
+MoveLibrary, QueryLibrary, LoadLibraryTree, AddBooksToLibrary,
+CreateMetadata, CheckLibraryNameDuplication`. `CreateMetadataAction` does call
+`insertOrUpdateMetadata`, but it is exposed only as an internal step of
+`UploadBookFileAction` — there is no HTTP verb bound to it.
+
+Things that were tried and do **not** work, so nobody repeats them:
+
+- `POST /api/library/favorite|setFavorite|update|metadata`, `/api/book*`,
+  `/api/metadata*` → 404.
+- Smuggling `metadata` / `metadataList` / `favorite` fields into the body of
+  `POST /api/library/move` → accepted with `successful:true`, value unchanged.
+  Verified against the device: `favorite` stayed `0`.
+- The `content://com.onyx.android.sdk.OnyxCmsProvider/library_metadata` provider
+  → `Could not find provider`; it is not exported.
+- `adb` writes to the metadata DB → no root, and EasyTransfer is not debuggable.
+
+Writing `metadata.favorite` would need a rooted relay or a newer EasyTransfer
+that exposes the update. Until then the star is read-only by design, and the UI
+says so instead of pretending. **Ratings (`metadata.rating`, also 0–5 on the
+device) are in exactly the same position.**
 
 ---
 
