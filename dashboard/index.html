@@ -58,13 +58,19 @@
 
       <!-- Destructive action lives alone, below a divider, so it cannot be hit
            by mistake while reaching for a neighbouring icon. -->
-      <div class="act-row" role="group" aria-labelledby="sideShelfName">
+      <div class="act-row" id="sideActRow" role="group" aria-labelledby="sideShelfName">
         <button id="btnSideSubShelf" class="act" title="Add nested shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5h5l1.5 2H21"/><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9.5H9.5"/><path d="M15.5 13.5v5M13 16h5"/></svg>
         </button>
         <button id="btnSideRenameShelf" class="act" title="Rename shelf">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4 16.5z"/><path d="M13.5 7 17 10.5"/></svg>
         </button>
+      </div>
+
+      <!-- Direct sub-shelves of the focused shelf, scrollable when there are many -->
+      <div class="sub-list" id="sideSubList" hidden>
+        <div class="sub-list-head" data-i18n="lib.subShelves">Sub-shelves</div>
+        <div class="sub-list-body" id="sideSubBody"></div>
       </div>
 
       <!-- Large, explicit drop zone — the panel itself also accepts a drop. -->

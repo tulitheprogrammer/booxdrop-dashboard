@@ -819,6 +819,47 @@ function makeChip(c) {
     e.preventDefault();
     if (c.uid !== 'all' && c.uid !== 'noshelf' && c.uid !== 'folder') openShelfDialog(c.uid);
   };
+
+  // Drop a dragged book straight onto another shelf's chip to file it there.
+  // Only real shelves and "No shelf" are valid destinations; "All books" and the
+  // folder browser are views, not places a book can live.
+  const droppable = c.uid !== 'all' && c.uid !== 'folder';
+  if (droppable) {
+    b.classList.add('chip-drop');
+    b.addEventListener('dragover', (e) => {
+      if (!isItemDrag(e.dataTransfer)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move';
+      b.classList.add('chip-hot');
+    });
+    b.addEventListener('dragleave', () => b.classList.remove('chip-hot'));
+    b.addEventListener('drop', async (e) => {
+      if (!isItemDrag(e.dataTransfer)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      b.classList.remove('chip-hot');
+      let paths = [];
+      try { paths = JSON.parse(e.dataTransfer.getData('application/x-boox-item') || '[]'); } catch { /* ignore */ }
+      if (!paths.length) return;
+      const label = c.name;
+      const el = $('#sideShelf');
+      el?.classList.add('working');
+      toast(t('toast.moving', { n: paths.length, dest: label }), 'info');
+      try {
+        await addToShelf(paths, c.uid);
+        invalidateLibrary();
+        toast(t('toast.moved', { n: paths.length, dest: label }), 'ok');
+        el?.classList.add('done');
+        setTimeout(() => el?.classList.remove('done'), 900);
+        refreshFocused();
+      } catch (err) {
+        toast(t('toast.moveFail', { n: paths.length, err: (err && err.message) || '' }), 'err');
+      } finally {
+        el?.classList.remove('working');
+      }
+    });
+  }
   return b;
 }
 
@@ -1003,15 +1044,20 @@ function renderSideShelf() {
     pathEl.title = target?.dir || '';
   }
 
+  // Nothing in the icon row applies to "All books" / "No shelf" / the folder
+  // browser — there is a drop zone right below for the one thing that does. Hide
+  // the row rather than showing two dead buttons.
+  const actRow = $('#sideActRow');
+  if (actRow) actRow.hidden = !isReal;
   const sub = $('#btnSideSubShelf');
   if (sub) {
     sub.disabled = !isReal;
-    sub.title = isReal ? t('lib.addNested') : t('lib.subShelfNeedsShelf');
+    sub.title = t('lib.addNested');
   }
   const ren = $('#btnSideRenameShelf');
   if (ren) {
     ren.disabled = !isReal;
-    ren.title = isReal ? t('lib.renameShelf') : t('lib.renameNeedsShelf');
+    ren.title = t('lib.renameShelf');
   }
   // Hide the whole delete section rather than showing it greyed out — a
   // disabled destructive control still invites a click, and there is nothing to
@@ -1023,8 +1069,37 @@ function renderSideShelf() {
     del.disabled = !isReal;
     del.title = t('lib.deleteShelf');
   }
+  renderSideSubList(isReal ? uid : null);
+
   const zone = $('#sideDrop');
   if (zone) zone.title = t('lib.addFilesHere');
+}
+
+/* Direct sub-shelves of the focused shelf, as a scrolling list in the sidebar.
+   Selecting one focuses it, so a deep branch can be walked without the chip
+   strip collapsing everything into a popup. */
+function renderSideSubList(parentUid) {
+  const box = $('#sideSubList');
+  const body = $('#sideSubBody');
+  if (!box || !body) return;
+
+  const kids = parentUid ? subShelvesOf(parentUid) : [];
+  if (!kids.length) { box.hidden = true; body.innerHTML = ''; return; }
+
+  box.hidden = false;
+  body.innerHTML = '';
+  kids.forEach((kid) => {
+    const row = document.createElement('button');
+    row.className = 'sub-row';
+    row.title = kid.name;
+    row.innerHTML = `<span class="sub-name"></span><em class="sub-count"></em>`;
+    row.querySelector('.sub-name').textContent = kid.name;
+    row.querySelector('.sub-count').textContent = String(subtreeBookCount(kid.uid) || 0);
+    const more = subShelvesOf(kid.uid).length > 0;
+    if (more) row.classList.add('has-more');
+    row.onclick = () => focusShelf(kid.uid);
+    body.appendChild(row);
+  });
 }
 
 /* ---------------- rename shelf ---------------- */
@@ -1557,10 +1632,13 @@ function makeBookCard(b) {
         e.dataTransfer.effectAllowed = 'move';
         window.__booxDragCount = '1';
         el.classList.add('dragging');
+        // Lets the sidebar drop zone grow while a book is in flight.
+        document.body.classList.add('dragging-book');
       });
       el.addEventListener('dragend', () => {
         el.classList.remove('dragging');
         window.__booxDragCount = '';
+        document.body.classList.remove('dragging-book');
       });
     }
     return el;
@@ -2194,6 +2272,11 @@ function boot() {
   // The whole shelf panel accepts a drop; the cube is the primary affordance and
   // the hint strip underneath explains it.
   const sideDrop = $('#sideShelf');
+  // Safety net: if a drag is cancelled (Escape, dropped outside), the card's own
+  // dragend may not fire before the class would linger and leave the zone huge.
+  document.addEventListener('dragend', () => document.body.classList.remove('dragging-book'));
+  document.addEventListener('drop', () => document.body.classList.remove('dragging-book'));
+
   const sideInput = $('#sideFileInput');
   const sideZone = $('#sideDrop');
   if (sideZone) sideZone.onclick = () => sideInput && sideInput.click();

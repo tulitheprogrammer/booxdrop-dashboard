@@ -620,6 +620,7 @@ body.basic .nav button[hidden]{display:none}
 .act-row{display:grid;grid-template-columns:1fr 1fr;gap:1px;
   padding:1px;border-radius:9px;overflow:hidden;
   background:var(--stroke);border:1px solid var(--stroke)}
+.act-row[hidden]{display:none}
 .act{display:flex;align-items:center;justify-content:center;height:31px;
   background:rgba(255,255,255,.03);border:0;cursor:pointer;color:var(--dim);
   transition:background .16s,color .16s,transform .16s}
@@ -629,6 +630,28 @@ body.basic .nav button[hidden]{display:none}
 .act:active:not(:disabled){background:rgba(110,231,255,.22);transform:scale(.94)}
 .act:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
 .act:disabled{opacity:.3;cursor:not-allowed}
+
+/* Sub-shelf list: scrolls when the branch is long */
+.sub-list{margin-top:10px;border-top:1px solid var(--stroke);padding-top:9px}
+.sub-list[hidden]{display:none}
+.sub-list-head{font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--faint);font-weight:700;margin-bottom:6px}
+.sub-list-body{display:flex;flex-direction:column;gap:2px;
+  max-height:190px;overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:thin}
+.sub-list-body::-webkit-scrollbar{width:5px}
+.sub-list-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:3px}
+.sub-list-body::-webkit-scrollbar-track{background:transparent}
+.sub-row{display:flex;align-items:center;gap:6px;width:100%;padding:5px 7px;
+  border-radius:7px;cursor:pointer;text-align:start;
+  background:none;border:1px solid transparent;color:var(--dim);
+  font-size:11.5px;transition:background .13s,color .13s,border-color .13s}
+.sub-row:hover{background:rgba(110,231,255,.1);color:var(--accent);
+  border-color:rgba(110,231,255,.22)}
+.sub-row.has-more .sub-name::after{content:'›';margin-inline-start:5px;opacity:.55}
+.sub-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub-count{flex:none;font-size:10px;font-style:normal;color:var(--faint)}
+.sub-row:hover .sub-count{color:var(--accent)}
 
 /* Drop zone: a large, explicit rectangle. The whole panel is also a drop
    target, but this is what reads as one. */
@@ -641,6 +664,18 @@ body.basic .nav button[hidden]{display:none}
 .drop-zone[hidden]{display:none}
 .drop-zone:hover{background:rgba(110,231,255,.1);border-color:rgba(110,231,255,.6)}
 .drop-zone:active{transform:scale(.985)}
+/* while a book is being dragged, the zone grows so it is an easier target */
+body.dragging-book .drop-zone{min-height:172px;padding:36px 10px;
+  background:rgba(110,231,255,.1);border-color:rgba(110,231,255,.62);
+  box-shadow:0 0 0 1px rgba(110,231,255,.22),0 8px 28px -12px rgba(110,231,255,.55)}
+body.dragging-book .drop-icon{animation-duration:1.1s;opacity:1}
+
+/* shelf chip as a drop target while dragging a book */
+.chip-drop{transition:background .14s,border-color .14s,transform .14s,box-shadow .14s}
+.chip-hot{background:rgba(110,231,255,.22)!important;
+  border-color:var(--accent)!important;color:var(--accent)!important;
+  transform:scale(1.06);box-shadow:0 0 0 1px var(--accent),0 4px 16px -4px rgba(110,231,255,.6)}
+.chip-hot em{color:var(--accent)}
 .drop-icon{width:30px;height:30px;color:var(--accent);opacity:.85;
   animation:dropFloat 3.2s ease-in-out infinite}
 @keyframes dropFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
