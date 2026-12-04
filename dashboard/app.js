@@ -853,12 +853,16 @@ function makeChip(c) {
   const droppable = c.uid !== 'all' && c.uid !== 'folder';
   if (droppable) {
     b.classList.add('chip-drop');
+    b.addEventListener('dragenter', (e) => {
+      if (!isItemDrag(e.dataTransfer)) return;
+      dragModifier.copy = e.metaKey || e.ctrlKey;
+    });
     b.addEventListener('dragover', (e) => {
       if (!isItemDrag(e.dataTransfer)) return;
       e.preventDefault();
       e.stopPropagation();
       // Dropping files into a shelf is a move; hold ⌘ (or Ctrl) to copy.
-      const copying = e.metaKey || e.ctrlKey;
+      const copying = captureDragModifier(e);
       e.dataTransfer.dropEffect = copying ? 'copy' : 'move';
       b.classList.toggle('chip-copy', copying);
       b.classList.add('chip-hot');
@@ -876,7 +880,7 @@ function makeChip(c) {
       let paths = [];
       try { paths = JSON.parse(e.dataTransfer.getData('application/x-boox-item') || '[]'); } catch { /* ignore */ }
       if (!paths.length) return;
-      const copying = e.metaKey || e.ctrlKey;
+      const copying = dropIsCopy(e);
       const label = c.name;
       // Dropping onto the shelf you are already in is a no-op; a move here
       // would remove and re-add the same books for nothing.
@@ -1898,7 +1902,10 @@ function makeBookCard(b) {
       el.draggable = true;
       el.addEventListener('dragstart', (e) => {
         e.dataTransfer.setData('application/x-boox-item', JSON.stringify([srcPath]));
-        e.dataTransfer.effectAllowed = 'move';
+        // Must allow copy as well: effectAllowed caps what a drop target may ask
+        // for, so 'move' here makes dropEffect='copy' illegal and the ⌘-drag
+        // silently degrades to a move.
+        e.dataTransfer.effectAllowed = 'copyMove';
         window.__booxDragCount = '1';
         el.classList.add('dragging');
         // Lets the sidebar drop zone grow while a book is in flight.
@@ -2252,6 +2259,40 @@ function isItemDrag(dt) {
   return types.includes('application/x-boox-item');
 }
 
+/* WebKit reports modifier keys unreliably on 'drop' (often not at all), so the
+   ⌘/Ctrl state is latched on every dragover and read back on drop. A release of
+   the key mid-drag is honoured by the next dragover, which fires continuously. */
+const dragModifier = { copy: false, keyHeld: false };
+
+function captureDragModifier(e) {
+  dragModifier.copy = !!(e.metaKey || e.ctrlKey);
+  return dropIsCopy(e);
+}
+
+/* True when the in-flight drag should copy rather than move. A live modifier
+   poll backs up the event flags because WebKit drops them during a drag. */
+function dropIsCopy(e) {
+  return !!(e && (e.metaKey || e.ctrlKey)) || dragModifier.copy || modifierKeyDown();
+}
+
+/* Track the real modifier state so a held ⌘ is seen even if no event carries it. */
+function modifierKeyDown() {
+  return !!(modifierKeyState.meta || modifierKeyState.ctrl);
+}
+const modifierKeyState = { meta: false, ctrl: false };
+
+function syncModifierKey(e) {
+  const meta = !!e.metaKey, ctrl = !!e.ctrlKey;
+  if (modifierKeyState.meta !== meta) {
+    modifierKeyState.meta = meta;
+    dragModifier.copy = meta || modifierKeyState.ctrl;
+  }
+  if (modifierKeyState.ctrl !== ctrl) {
+    modifierKeyState.ctrl = ctrl;
+    dragModifier.copy = meta || ctrl;
+  }
+}
+
 function activeDest() {
   if (state.view === 'library' && state.shelf === 'folder' && state.folderPath) {
     return state.folderPath;
@@ -2378,6 +2419,11 @@ function boot() {
   if (navFwd) navFwd.onclick = () => navStep(1);
 
   // Alt+Left / Alt+Right walk the shelf history, the usual back/forward gesture.
+  // Keep the ⌘/Ctrl latch current for the whole session, not only while a
+  // dragover happens to carry the flag.
+  ['keydown', 'keyup'].forEach((ev) => document.addEventListener(ev, syncModifierKey));
+  window.addEventListener('blur', () => { modifierKeyState.meta = modifierKeyState.ctrl = false; });
+
   document.addEventListener('keydown', (e) => {
     if (!e.altKey || e.metaKey || e.ctrlKey) return;
     if (state.view !== 'library') return;
@@ -2617,8 +2663,14 @@ function boot() {
   const sideDrop = $('#sideShelf');
   // Safety net: if a drag is cancelled (Escape, dropped outside), the card's own
   // dragend may not fire before the class would linger and leave the zone huge.
-  document.addEventListener('dragend', () => document.body.classList.remove('dragging-book'));
-  document.addEventListener('drop', () => document.body.classList.remove('dragging-book'));
+  document.addEventListener('dragend', () => {
+    document.body.classList.remove('dragging-book');
+    dragModifier.copy = false;
+  });
+  document.addEventListener('drop', () => {
+    document.body.classList.remove('dragging-book');
+    dragModifier.copy = false;
+  });
 
   const sideInput = $('#sideFileInput');
   const sideZone = $('#sideDrop');
