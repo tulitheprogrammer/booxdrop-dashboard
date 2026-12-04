@@ -208,7 +208,7 @@ i18n.register({
       'toast.alreadyHere': '{n} file(s) are already in this folder',
       'fonts.search': 'Search fonts',
       'fonts.title': 'Reading fonts',
-      'fonts.note': 'Fonts install into /sdcard/Fonts and appear in NeoReader’s font list.',
+      'fonts.note': 'Fonts install into /sdcard/Fonts — the user-font folder NeoReader and KOReader scan.',
       'fonts.collection': 'Collection',
       'fonts.installed': 'Installed',
       'fonts.install': 'Install',

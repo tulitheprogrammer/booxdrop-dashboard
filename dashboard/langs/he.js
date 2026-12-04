@@ -197,7 +197,7 @@ i18n.register({
       'toast.alreadyHere': '{n} קבצים כבר נמצאים בתיקייה הזו',
       'fonts.search': 'חיפוש גופנים',
       'fonts.title': 'גופני קריאה',
-      'fonts.note': 'הגופנים מותקנים אל /sdcard/Fonts ומופיעים ברשימת הגופנים של NeoReader.',
+      'fonts.note': 'הגופנים מותקנים אל /sdcard/Fonts — תיקיית הגופנים שהמשתמש מוסיף, שאותה סורקים NeoReader ו-KOReader.',
       'fonts.collection': 'מבחר',
       'fonts.installed': 'מותקנים',
       'fonts.install': 'התקן',

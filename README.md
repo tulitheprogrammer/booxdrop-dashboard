@@ -26,7 +26,7 @@ over your local network.
 - **Media** — category chips (Recent / Documents / Images / Music / Video / Downloads) with thumbnails
 - **Transfer** — drag-and-drop or file picker, per-file progress, uploads to the current folder
 - **Reader** — read PDF and EPUB in-app, with RTL/LTR awareness
-- **Reading fonts** — install OFL-licensed e-ink typefaces from [nicoverbruggen/ebook-fonts](https://github.com/nicoverbruggen/ebook-fonts) straight into `/sdcard/Fonts`, where NeoReader and KOReader both pick them up
+- **Reading fonts** — install OFL-licensed e-ink typefaces from [nicoverbruggen/ebook-fonts](https://github.com/nicoverbruggen/ebook-fonts) straight into `/sdcard/Fonts`, the user-font folder both readers scan
 - **Shelves** — create, rename, nest and delete; drag a book onto a shelf to move it, hold ⌘ to copy it
 
 ### Screenshots
@@ -522,6 +522,33 @@ Writing `metadata.favorite` would need a rooted relay or a newer EasyTransfer
 that exposes the update. Until then the star is read-only by design, and the UI
 says so instead of pretending. **Ratings (`metadata.rating`, also 0–5 on the
 device) are in exactly the same position.**
+
+---
+
+## Reading fonts
+
+The Tab X keeps user fonts in `/sdcard/Fonts` — the 22 files already there on
+a stock device (Bookerly, FrankRuhlLibre, Dana Yad) are exactly that set. Both
+readers pick them up from there:
+
+- **NeoReader** resolves user fonts through
+  `com.onyx.android.sdk.readerview.request.GetFontsFoldRequest` plus
+  `FontsUtils.getFontsList` / `fixFontsPath` (kreader2-release), i.e. it scans a
+  user folder rather than only `/system/fonts`. The 22 stock files above are
+  what that folder already contains.
+- **KOReader** scans `koreader/fonts/`, which exists but is empty on this
+  device. This dashboard writes only to `/sdcard/Fonts`; copy files into
+  `koreader/fonts/` yourself if you want them in KOReader too.
+
+Installing is therefore four plain uploads to `/sdcard/Fonts` — no root and no
+system-partition writes, which keeps OTA updates intact. A face is treated as
+installed only when all four styles (Regular/Italic/Bold/BoldItalic) are
+present, because NeoReader will silently synthesise a missing weight.
+
+**Caveat that shapes the UI:** none of the faces in `ebook-fonts`' core
+collection covers Hebrew — they are 0/27 on the Hebrew letters. Only
+**NV Libertinus** does (27/27 letters, 21/24 niqqud). Faces carrying Hebrew are
+badged, so a Hebrew book never silently falls back to a Latin-only face.
 
 ---
 

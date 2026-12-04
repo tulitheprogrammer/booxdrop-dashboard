@@ -187,7 +187,7 @@ i18n.register({
       'toast.alreadyHere': 'Файлы ({n}) уже находятся в этой папке',
       'fonts.search': 'Поиск шрифтов',
       'fonts.title': 'Шрифты для чтения',
-      'fonts.note': 'Шрифты устанавливаются в /sdcard/Fonts и появляются в списке NeoReader.',
+      'fonts.note': 'Шрифты устанавливаются в /sdcard/Fonts — папку пользовательских шрифтов, которую сканируют NeoReader и KOReader.',
       'fonts.collection': 'Коллекция',
       'fonts.installed': 'Установленные',
       'fonts.install': 'Установить',
