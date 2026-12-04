@@ -968,12 +968,19 @@ function renderSideShelf() {
   box.hidden = !show;
   if (!show) return;
 
+  // Creating a root shelf is always available — including on "All books", so
+  // you can add a nested shelf while browsing the whole library.
+  const rootBtn = $('#btnSideNewRoot');
+  if (rootBtn) {
+    rootBtn.hidden = false;
+    rootBtn.title = t('lib.newShelf');
+  }
+
   const uid = state.shelf;
   const isReal = uid && uid !== 'all' && uid !== 'noshelf' && uid !== 'folder';
   const shelf = isReal ? (state.shelves || []).find((s) => s.uid === uid) : null;
 
-  const newBtn = $('#btnSideNewShelf');
-  if (newBtn) newBtn.title = t('lib.newShelf');
+  // Title is the focused shelf's name; the count is what lives beneath it.
   const nameEl = $('#sideShelfName');
   if (nameEl) {
     nameEl.textContent = shelf
@@ -982,10 +989,24 @@ function renderSideShelf() {
       : uid === 'folder' ? t('lib.browseFolder')
       : t('lib.all');
   }
+  const countEl = $('#sideShelfCount');
+  if (countEl) {
+    const n = shelf ? subtreeBookCount(shelf.uid) : (state.books || []).length;
+    countEl.textContent = n ? String(n) : '';
+    countEl.title = t('lib.booksCount', { n });
+  }
+  const pathEl = $('#sideShelfPath');
+  if (pathEl) {
+    const target = beaconTarget();
+    const folder = (target?.dir || '').split('/').filter(Boolean).pop() || '';
+    pathEl.textContent = folder && folder !== nameEl?.textContent ? folder : '';
+    pathEl.title = target?.dir || '';
+  }
+
   const sub = $('#btnSideSubShelf');
   if (sub) {
     sub.disabled = !isReal;
-    sub.title = isReal ? t('lib.subShelf') : t('lib.subShelfNeedsShelf');
+    sub.title = isReal ? t('lib.addNested') : t('lib.subShelfNeedsShelf');
   }
   const ren = $('#btnSideRenameShelf');
   if (ren) {
@@ -997,6 +1018,8 @@ function renderSideShelf() {
     del.disabled = !isReal;
     del.title = isReal ? t('lib.deleteShelf') : t('lib.deleteNeedsShelf');
   }
+  const pick = $('#sideDropPick');
+  if (pick) pick.title = t('lib.addFilesHere');
 }
 
 /* ---------------- rename shelf ---------------- */
@@ -1790,9 +1813,9 @@ async function doRelocate(paths, destDir) {
   renderDest();
 }
 
-/* Little success flash on the beacon. */
+/* Little success flash on the shelf panel. */
 function pulseBeacon() {
-  const el = $('#sideDrop');
+  const el = $('#sideShelf');
   if (!el) return;
   el.classList.add('done');
   setTimeout(() => el.classList.remove('done'), 900);
@@ -1829,6 +1852,8 @@ function beaconTarget() {
   return null;
 }
 
+/* The panel title names the destination, so the drop strip only needs its hint
+   line — the file picker lives in the action cube. */
 function updateBeacon() {
   const el = $('#sideDrop');
   if (!el) return;
@@ -1836,16 +1861,6 @@ function updateBeacon() {
   if (!target) { el.hidden = true; return; }
   el.hidden = false;
   el.dataset.kind = target.kind;
-  const dest = $('#sideDest');
-  if (dest) { dest.textContent = target.label; dest.title = target.dir; }
-  // When the target is a virtual grouping (a shelf / All books), show the real
-  // folder too so there is no doubt where the bytes land.
-  const folderEl = $('#beaconFolder');
-  if (folderEl) {
-    const folderName = (target.dir || '').split('/').filter(Boolean).pop() || target.dir;
-    folderEl.textContent = folderName && folderName !== target.label ? folderName : '';
-    folderEl.title = target.dir || '';
-  }
 }
 
 /* Item drags carry the source path; external file drags do not. */
@@ -1969,8 +1984,8 @@ function boot() {
     applyAdvanced();
   });
 
-  const sideNew = $('#btnSideNewShelf');
-  if (sideNew) sideNew.onclick = () => openShelfDialog(null);
+  const sideRoot = $('#btnSideNewRoot');
+  if (sideRoot) sideRoot.onclick = () => openShelfDialog(null);
   const sideSub = $('#btnSideSubShelf');
   if (sideSub) sideSub.onclick = () => {
     const uid = state.shelf;
@@ -2140,7 +2155,9 @@ function boot() {
   $('#upFilename').onchange = (e) => { doUpload(e.target.files); e.target.value = ''; };
 
   // ---- sidebar drop target ----
-  const sideDrop = $('#sideDrop');
+  // The whole shelf panel accepts a drop; the cube is the primary affordance and
+  // the hint strip underneath explains it.
+  const sideDrop = $('#sideShelf');
   const sidePick = $('#sideDropPick');
   const sideInput = $('#sideFileInput');
   if (sidePick) sidePick.onclick = () => sideInput && sideInput.click();

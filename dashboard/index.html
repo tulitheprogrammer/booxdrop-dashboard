@@ -40,35 +40,24 @@
     </nav>
 
     <!-- drop beacon: upload into, or relocate files to, the focused folder -->
-    <div class="beacon" id="sideDrop" hidden>
-      <input type="file" id="sideFileInput" multiple hidden>
-      <div class="beacon-ring" aria-hidden="true"></div>
-      <div class="beacon-core">
-        <svg class="beacon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/>
-        </svg>
-        <span class="beacon-label" id="beaconLabel" data-i18n="beacon.addTo">Add to</span>
-        <b class="beacon-dest" id="sideDest"></b>
-        <span class="beacon-folder" id="beaconFolder"></span>
-        <span class="beacon-hint" id="beaconHint" data-i18n="beacon.dropNew">Drop files here to add</span>
-      </div>
-      <button class="beacon-pick" id="sideDropPick">
-        <span data-i18n="beacon.choose">Choose files…</span>
-      </button>
-    </div>
+    <!-- Adding to the library: a root shelf is created before any shelf is
+         selected, so this sits on top, separate from the per-shelf actions. -->
+    <button id="btnSideNewRoot" class="root-add" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <span data-i18n="lib.newShelf">New shelf</span>
+    </button>
 
-    <!-- shelf actions for the focused shelf, mirroring the library header -->
+    <!-- Everything about the focused shelf in one panel: its name as the title,
+         then one cube holding the actions and the upload for that shelf. -->
     <div class="side-shelf" id="sideShelf" hidden>
-      <div class="side-shelf-label" data-i18n="lib.shelfActions">Shelf</div>
-      <b class="side-shelf-name" id="sideShelfName"></b>
-      <!-- One cube: every action here acts on the shelf above it, so they share
-           a single container, graphic weight and animation instead of reading as
-           four unrelated buttons. -->
-      <div class="act-cube" role="group" aria-labelledby="sideShelfName">
-        <button id="btnSideNewShelf" class="act" title="New shelf">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
-        <button id="btnSideSubShelf" class="act" title="Sub-shelf">
+      <div class="side-shelf-top">
+        <b class="side-shelf-name" id="sideShelfName"></b>
+        <span class="side-shelf-count" id="sideShelfCount"></span>
+      </div>
+      <div class="side-shelf-path" id="sideShelfPath"></div>
+
+      <div class="act-cube" id="sideCube" role="group" aria-labelledby="sideShelfName">
+        <button id="btnSideSubShelf" class="act" title="Add nested shelf">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 5h6a2 2 0 0 1 2 2v12a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 9h-4a2 2 0 0 0-2 2v8a1.5 1.5 0 0 1 1.5-1.5H20z"/><path d="M17 5v4M15 7h4"/></svg>
         </button>
         <button id="btnSideRenameShelf" class="act" title="Rename shelf">
@@ -77,6 +66,15 @@
         <button id="btnSideDelShelf" class="act danger" title="Delete shelf">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/></svg>
         </button>
+        <button id="sideDropPick" class="act accent" title="Add files to this shelf">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+        </button>
+      </div>
+
+      <!-- drop target: the cube itself accepts drops, this line explains it -->
+      <div class="side-drop" id="sideDrop" hidden>
+        <input type="file" id="sideFileInput" multiple hidden>
+        <span class="beacon-hint" id="beaconHint" data-i18n="beacon.dropNew">Drop files here to add</span>
       </div>
     </div>
 

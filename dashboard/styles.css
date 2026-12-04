@@ -551,88 +551,66 @@ body.basic .nav button[hidden]{display:none}
 /* ---------------- drop beacon ----------------
    Visible only in the Library with a concrete target. Doubles as an upload
    target and a relocate target for dragged cards. */
-.beacon{position:relative;margin-top:auto;padding:12px 11px 10px;border-radius:13px;
-  display:flex;flex-direction:column;align-items:center;gap:9px;
-  background:radial-gradient(120% 90% at 50% 0%,rgba(110,231,255,.10),transparent 65%),
-             rgba(255,255,255,.022);
-  border:1px dashed rgba(110,231,255,.30);
-  transition:border-color .18s,background .18s,transform .18s,box-shadow .18s;
-  overflow:hidden}
-.beacon[hidden]{display:none}
+/* ---------------- adding to the library ---------------- */
 
-/* pulsing halo */
-.beacon-ring{position:absolute;top:26px;left:50%;width:44px;height:44px;margin-left:-22px;
-  border-radius:50%;border:1.5px solid rgba(110,231,255,.55);
-  animation:beaconPulse 2.6s cubic-bezier(.3,0,.2,1) infinite;pointer-events:none}
-@keyframes beaconPulse{
-  0%{transform:scale(.6);opacity:.85}
-  70%{transform:scale(2.1);opacity:0}
-  100%{transform:scale(2.1);opacity:0}
-}
+/* root shelf creation: separate from the per-shelf panel, since it does not act
+   on the focused shelf. */
+.root-add{display:flex;align-items:center;gap:7px;width:100%;padding:8px 11px;
+  margin-bottom:8px;border-radius:10px;cursor:pointer;justify-content:center;
+  font-size:12px;font-weight:650;color:var(--accent);
+  background:rgba(110,231,255,.08);border:1px solid rgba(110,231,255,.24);
+  transition:.15s}
+.root-add[hidden]{display:none}
+.root-add svg{width:14px;height:14px}
+.root-add:hover{background:rgba(110,231,255,.18);border-color:rgba(110,231,255,.5)}
+.root-add:active{transform:scale(.98)}
 
-.beacon-core{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;z-index:1}
-.beacon-icon{width:24px;height:24px;color:var(--accent);
-  filter:drop-shadow(0 0 7px rgba(110,231,255,.55));
-  animation:beaconFloat 3.1s ease-in-out infinite}
-@keyframes beaconFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
-.beacon-label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);font-weight:700}
-.beacon-dest{font-size:12.5px;font-weight:700;color:var(--accent);max-width:100%;
+/* shelf panel: title first, then one cube, then the drop hint */
+.side-shelf{position:relative;padding:11px 12px 11px;border-radius:12px;
+  background:rgba(255,255,255,.022);
+  border:1px dashed rgba(110,231,255,.22);
+  transition:border-color .18s,background .18s,transform .18s,box-shadow .18s}
+.side-shelf[hidden]{display:none}
+.side-shelf-top{display:flex;align-items:baseline;gap:7px;margin-bottom:2px}
+.side-shelf-name{font-size:12.5px;font-weight:700;color:var(--accent);
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-shelf-count{font-size:10.5px;color:var(--faint);flex:none}
+.side-shelf-path{font-size:10.5px;color:var(--faint);min-height:0;margin-bottom:9px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.beacon-hint{font-size:10.5px;color:var(--faint);min-height:14px;
-  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.beacon-pick{width:100%;padding:7px;border-radius:8px;font-size:11.5px;font-weight:600;
-  background:rgba(110,231,255,.10);border:1px solid rgba(110,231,255,.25);color:var(--accent);
-  transition:.15s;z-index:1}
-.beacon-pick:hover{background:rgba(110,231,255,.22);border-color:var(--accent)}
+.side-shelf-path:empty{display:none}
 
-/* hovering a dragged item over the beacon */
-.beacon.hot{transform:scale(1.035);border-color:var(--accent);border-style:solid;
-  background:radial-gradient(120% 90% at 50% 0%,rgba(110,231,255,.24),transparent 70%),
-             rgba(110,231,255,.07);
-  box-shadow:0 0 0 1px rgba(110,231,255,.35),0 10px 32px -10px rgba(110,231,255,.55)}
-.beacon.hot .beacon-ring{animation-duration:.9s;border-color:var(--accent)}
-.beacon.hot .beacon-icon{animation:beaconBounce .55s ease-in-out infinite}
-@keyframes beaconBounce{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.13)}}
-.beacon.hot .beacon-hint{color:var(--accent);font-weight:700}
-.beacon[data-mode="move"] .beacon-dest{color:#ffd479}
-.beacon[data-mode="move"]{border-color:rgba(255,212,121,.65);
-  background:radial-gradient(120% 90% at 50% 0%,rgba(255,212,121,.22),transparent 70%),rgba(255,212,121,.05);
-  box-shadow:0 0 0 1px rgba(255,212,121,.3),0 10px 32px -10px rgba(255,212,121,.5)}
-.beacon[data-mode="move"] .beacon-icon{color:#ffd479;filter:drop-shadow(0 0 8px rgba(255,212,121,.6))}
+.side-drop{margin-top:8px;text-align:center}
+.beacon-hint{font-size:10.5px;color:var(--faint);
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* hovering a dragged item over the panel */
+.side-shelf.hot{transform:scale(1.02);border-style:solid;border-color:var(--accent);
+  background:rgba(110,231,255,.08);
+  box-shadow:0 0 0 1px rgba(110,231,255,.3),0 10px 32px -12px rgba(110,231,255,.5)}
+.side-shelf.hot .beacon-hint{color:var(--accent);font-weight:700}
+.side-shelf.hot .act{padding-block:2px}
+.side-shelf[data-mode="move"]{border-color:rgba(255,212,121,.6);
+  background:rgba(255,212,121,.06);
+  box-shadow:0 0 0 1px rgba(255,212,121,.28)}
+.side-shelf[data-mode="move"] .side-shelf-name{color:#ffd479}
+.side-shelf[data-mode="move"] .beacon-hint{color:#ffd479;font-weight:700}
 
 /* working + success states */
-.beacon.working{border-style:solid;border-color:var(--accent)}
-.beacon.working .beacon-ring{animation-duration:1.1s}
-.beacon.done{border-color:#7ef0a8;background:rgba(126,240,168,.14);
-  box-shadow:0 0 0 1px rgba(126,240,168,.4),0 0 26px -4px rgba(126,240,168,.6);
+.side-shelf.working{border-style:solid;border-color:var(--accent)}
+.side-shelf.done{border-style:solid;border-color:#7ef0a8;background:rgba(126,240,168,.12);
+  box-shadow:0 0 0 1px rgba(126,240,168,.4);
   animation:beaconDone .9s ease-out}
-@keyframes beaconDone{0%{transform:scale(1)}30%{transform:scale(1.07)}100%{transform:scale(1)}}
+@keyframes beaconDone{0%{transform:scale(1)}30%{transform:scale(1.06)}100%{transform:scale(1)}}
 
 /* the card being dragged fades so the gesture reads */
 .book.dragging{opacity:.35;transform:scale(.96)}
 
-[dir="rtl"] .beacon-core{text-align:center}
+[dir="rtl"] .side-shelf{text-align:right}
 
-@media(max-width:900px){.beacon{display:none}}
+@media(max-width:900px){.side-shelf{display:none}}
 
-/* real folder under a virtual target name (shelf / All books) */
-.beacon-folder{font-size:10px;color:var(--faint);font-weight:600;
-  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;
-  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.beacon-folder:empty{display:none}
-
-/* Shelf actions: one cube, not four loose buttons. They are the same context —
-   everything here acts on the shelf named directly above — so they share a
-   single tray, uniform icon weight, and one motion language. */
-.side-shelf{margin:0 0 10px;padding:11px 12px 12px;border-radius:11px;
-  background:var(--panel);border:1px solid var(--stroke);
-  transition:border-color .18s,background .18s}
-.side-shelf:focus-within{border-color:rgba(110,231,255,.3)}
-.side-shelf-label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;
-  color:var(--faint);margin-bottom:5px}
-.side-shelf-name{display:block;font-size:12.5px;font-weight:650;color:var(--text);
-  margin-bottom:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
+/* The four shelf actions share one tray, uniform icon weight and one motion
+   language — see the .side-shelf block above. */
 .act-cube{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
   padding:1px;border-radius:9px;overflow:hidden;
   background:var(--stroke);border:1px solid var(--stroke)}
@@ -644,5 +622,8 @@ body.basic .nav button[hidden]{display:none}
 .act:hover:not(:disabled) svg{transform:scale(1.14)}
 .act:active:not(:disabled){background:rgba(110,231,255,.22);transform:scale(.94)}
 .act.danger:hover:not(:disabled){background:rgba(255,107,129,.15);color:#ff9aa8}
+/* the upload slot reads as the affirmative action in the cube */
+.act.accent{color:var(--accent);background:rgba(110,231,255,.09)}
+.act.accent:hover:not(:disabled){background:rgba(110,231,255,.2)}
 .act:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
 .act:disabled{opacity:.3;cursor:not-allowed}
