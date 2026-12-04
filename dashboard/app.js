@@ -1013,10 +1013,15 @@ function renderSideShelf() {
     ren.disabled = !isReal;
     ren.title = isReal ? t('lib.renameShelf') : t('lib.renameNeedsShelf');
   }
+  // Hide the whole delete section rather than showing it greyed out — a
+  // disabled destructive control still invites a click, and there is nothing to
+  // delete on "All books", "No shelf" or the folder browser anyway.
+  const delFoot = $('#sideShelfFoot');
+  if (delFoot) delFoot.hidden = !isReal;
   const del = $('#btnSideDelShelf');
   if (del) {
     del.disabled = !isReal;
-    del.title = isReal ? t('lib.deleteShelf') : t('lib.deleteNeedsShelf');
+    del.title = t('lib.deleteShelf');
   }
   const zone = $('#sideDrop');
   if (zone) zone.title = t('lib.addFilesHere');
